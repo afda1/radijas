@@ -122,7 +122,7 @@ class RadijasPlaybackService : MediaLibraryService() {
             .setAllowCrossProtocolRedirects(true)
     }
 
-    private val loadControl = DefaultLoadControl.Builder()
+    private fun createLoadControl(): DefaultLoadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(5_000, 15_000, 500, 1_000)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
@@ -791,7 +791,7 @@ class RadijasPlaybackService : MediaLibraryService() {
         }
         val exoPlayer = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
-            .setLoadControl(loadControl)
+            .setLoadControl(createLoadControl())
             .build()
             .apply {
                 if (audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
