@@ -71,8 +71,8 @@ class MainActivity : ComponentActivity() {
         playerManager = RadioPlayerManager(this)
 
         // Voice/shortcut launch: MEDIA_PLAY_FROM_SEARCH always switches to the
-        // requested station (playStation), even while another station plays.
-        val searchStation = handleSearchIntent(intent)
+        // requested station (playStation) on fresh start, not on activity recreation.
+        val searchStation = if (savedInstanceState == null) handleSearchIntent(intent) else null
         val station = searchStation ?: StartupStation.resolve(repository)
         currentStation = station
         repository.setLastStationId(station.id)
@@ -373,21 +373,19 @@ class MainActivity : ComponentActivity() {
     /** Voice search / shortcut: first repository match for the intent query, if any. */
     private fun handleSearchIntent(intent: Intent?): RadioStation? {
         if (intent == null) return null
-        val isSearch = intent.action == android.content.Intent.ACTION_SEARCH ||
-            intent.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH"
-        if (!isSearch && intent.getStringExtra(SearchManager.QUERY).isNullOrBlank() &&
-            intent.getStringExtra("query").isNullOrBlank() &&
-            intent.getStringExtra(Intent.EXTRA_TEXT).isNullOrBlank()
-        ) return null
-        val query = intent.getStringExtra(SearchManager.QUERY)
-            ?: intent.getStringExtra("query")
-            ?: intent.getStringExtra(Intent.EXTRA_TEXT)
-            ?: return null
+        val query = listOfNotNull(
+            intent.getStringExtra(SearchManager.QUERY),
+            intent.getStringExtra("query"),
+            intent.getStringExtra(Intent.EXTRA_TEXT)
+        ).firstOrNull { it.isNotBlank() } ?: return null
         return repository.searchStations(query).firstOrNull()
     }
 
-    /** Lit tuning with banner + dial + BACK history. */
+    /** Lit tuning — skips already-playing same station so UI never wedges in Connecting. */
     private fun tuneToStation(target: RadioStation, announce: Boolean) {
+        if (target.id == currentStation?.id &&
+            playerManager.playerState.value is PlayerState.Playing
+        ) return
         val current = currentStation
         if (current != null && target.id != current.id) {
             previousHistory.recordDeparture(current.id)

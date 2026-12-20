@@ -9,9 +9,9 @@ import org.json.JSONObject
 /** Station timestamps are Lithuanian local time. Fail closed on stale or invalid responses. */
 internal fun parsePowerTrack(json: String, nowMs: Long): String? = try {
     val data = JSONObject(json)
-    val artist = data.optString("artistName").trim()
-    val title = data.optString("songTitle").trim()
-    val date = data.optString("date")
+    val artist = if (data.isNull("artistName")) "" else data.optString("artistName").trim()
+    val title = if (data.isNull("songTitle")) "" else data.optString("songTitle").trim()
+    val date = if (data.isNull("date")) "" else data.optString("date")
     val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply {
         timeZone = TimeZone.getTimeZone("Europe/Vilnius")
         isLenient = false

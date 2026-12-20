@@ -38,14 +38,15 @@ internal class PlayerSlot(
 internal class TunerPlayerHolder(
     initialDelegate: Player,
     private val onTuneNext: () -> Unit,
-    private val onTunePrevious: () -> Unit
+    private val onTunePrevious: () -> Unit,
+    private val onStop: () -> Unit = {}
 ) {
     @Volatile
-    var current: ForwardingPlayer = TunerForwardingPlayer(initialDelegate, onTuneNext, onTunePrevious)
+    var current: ForwardingPlayer = TunerForwardingPlayer(initialDelegate, onTuneNext, onTunePrevious, onStop)
         private set
 
     fun swapDelegateTo(newDelegate: Player) {
-        current = TunerForwardingPlayer(newDelegate, onTuneNext, onTunePrevious)
+        current = TunerForwardingPlayer(newDelegate, onTuneNext, onTunePrevious, onStop)
     }
 }
 
@@ -53,9 +54,11 @@ internal class TunerPlayerHolder(
 internal class TunerForwardingPlayer(
     delegate: Player,
     private val onTuneNext: () -> Unit,
-    private val onTunePrevious: () -> Unit
+    private val onTunePrevious: () -> Unit,
+    private val onStop: () -> Unit = {}
 ) : ForwardingPlayer(delegate) {
 
+    override fun stop() = onStop()
     override fun seekToNext() = onTuneNext()
     override fun seekToPrevious() = onTunePrevious()
     override fun seekToNextMediaItem() = onTuneNext()

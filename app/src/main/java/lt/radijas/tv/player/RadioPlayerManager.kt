@@ -145,6 +145,7 @@ class RadioPlayerManager(private val context: Context) {
      * at all, this is identical to [playStation].
      */
     fun ensurePlaying(station: RadioStation) {
+        currentStation = station
         val c = controller
         if (c == null) {
             // Not connected yet: queue an ensure-check instead of blindly playing.
@@ -207,11 +208,12 @@ class RadioPlayerManager(private val context: Context) {
             val tuneFuture = c.sendCustomCommand(SessionCommandPolicy.TUNE_COMMAND, args)
             tuneFuture.addListener({
                 try {
-                    tuneFuture.get()
-                    // P0-2: TUNE succeeded — the service tuner owns prepare/play.
-                    // Calling prepare/play here would restart the OLD station over
-                    // the crossfade. Nothing to do on success.
+                    val result = tuneFuture.get()
+                    if (result.resultCode != androidx.media3.session.SessionResult.RESULT_SUCCESS) {
+                        throw IllegalStateException("TUNE returned ${result.resultCode}")
+                    }
                 } catch (tuneError: Exception) {
+                    if (released || !_playWhenReady.value || currentStation?.id != station.id) return@addListener
                     Log.w(TAG, "TUNE command failed, falling back to setMediaItem", tuneError)
                     c.setMediaItem(station.toMediaItem(context))
                     c.prepare()

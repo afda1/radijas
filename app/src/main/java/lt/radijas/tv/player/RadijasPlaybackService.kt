@@ -259,6 +259,9 @@ class RadijasPlaybackService : MediaLibraryService() {
                     standbyPreparedAtMs = SystemClock.elapsedRealtime()
                     Log.d(TAG, "Standby pre-warmed: ${standbyStationId}")
                 }
+            } else if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+                standbyReady = false
+                standbyPreparedAtMs = 0L
             }
         }
 
@@ -275,10 +278,12 @@ class RadijasPlaybackService : MediaLibraryService() {
 
         override fun onMetadata(metadata: Metadata) {
             if (!::standbySlot.isInitialized) return
+            val standbyId = standbySlot.exoPlayer.currentMediaItem?.mediaId ?: return
+            if (standbyId in setOf("powerhit", "powerhitgold")) return
             val icy = metadata.getFirstEntryOfType(IcyInfo::class.java) ?: return
             val parsed = parseTrackTitle(icy.title) ?: return
             // Capture only for the station the standby is actually buffering.
-            if (standbySlot.exoPlayer.currentMediaItem?.mediaId == standbyStationId) {
+            if (standbyId == standbyStationId) {
                 standbyTrackTitle = parsed
                 Log.d(TAG, "Standby ICY captured: $parsed")
             }
@@ -310,7 +315,8 @@ class RadijasPlaybackService : MediaLibraryService() {
             }
 
             if (playbackState == Player.STATE_READY && player.playWhenReady) {
-                if (pendingFadeInOnReady) {
+                val ranDeferredFade = pendingFadeInOnReady
+                if (ranDeferredFade) {
                     // P1-5: buffered switch is audible now — run the 400ms fade-in.
                     pendingFadeInOnReady = false
                     runDeferredFadeIn()
@@ -319,7 +325,7 @@ class RadijasPlaybackService : MediaLibraryService() {
                 val wasReconnecting = retryAttempt != 0
                 retryAttempt = 0
                 retryJob?.cancel()
-                if (wasReconnecting && !pendingFadeInOnReady) {
+                if (wasReconnecting && !ranDeferredFade) {
                     // Radijas 2.0: fade back up over 300ms instead of blasting at full gain.
                     fadeInReconnect()
                 }
@@ -404,19 +410,25 @@ class RadijasPlaybackService : MediaLibraryService() {
                 return
             }
             val pausedFor = SystemClock.elapsedRealtime() - pausedAtMs
-            val resumingOldBuffer = pausedAtMs != 0L && pausedFor > LIVE_RESYNC_AFTER_MS &&
-                player.playbackState == Player.STATE_READY
+            val needsReload = (pausedAtMs != 0L && pausedFor > LIVE_RESYNC_AFTER_MS &&
+                player.playbackState == Player.STATE_READY) ||
+                player.playbackState == Player.STATE_IDLE ||
+                player.playbackState == Player.STATE_ENDED ||
+                player.playerError != null
             pausedAtMs = 0L
-            if (resumingOldBuffer) {
-                // After a long pause the buffer is stale and the server has usually dropped the
-                // connection, so reopen the stream at the live edge instead of replaying old audio.
-                Log.d(TAG, "Resumed after ${pausedFor}ms - reloading live stream")
+            if (needsReload) {
+                // Reopen at the live edge if paused >30s or recovering from error/IDLE/ENDED.
+                Log.d(TAG, "Resumed needing reload (pausedFor=${pausedFor}ms, state=${player.playbackState}) - reloading live stream")
                 // Posted (not immediate) so the player is not re-entered from its own callback.
                 serviceScope.launch(Dispatchers.Main) { restartStream() }
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (crossfadeJob?.isActive == true) {
+                Log.d(TAG, "Ignoring outgoing error during active crossfade: ${error.errorCodeName}")
+                return
+            }
             Log.e(
                 TAG,
                 "Playback error: errorCode=${error.errorCode} errorCodeName=${error.errorCodeName} " +
@@ -518,15 +530,21 @@ class RadijasPlaybackService : MediaLibraryService() {
      * dual simultaneous audio can never leak. Every `crossfadeJob?.cancel()` site
      * (tune/stop/destroy/fadeInReconnect entry) goes through here.
      */
-    private fun cancelCrossfade() {
+    private fun cancelCrossfade(stopStandby: Boolean = true) {
         crossfadeJob?.cancel()
         crossfadeJob = null
-        try {
-            standbySlot.exoPlayer.playWhenReady = false
-            standbySlot.exoPlayer.stop()
-            standbySlot.exoPlayer.volume = 0f
-        } catch (e: Exception) {
-            Log.w(TAG, "Standby stop on cancel failed", e)
+        if (stopStandby) {
+            standbyReady = false
+            standbyPreparedAtMs = 0L
+            standbyStationId = null
+            standbyTrackTitle = null
+            try {
+                standbySlot.exoPlayer.playWhenReady = false
+                standbySlot.exoPlayer.stop()
+                standbySlot.exoPlayer.volume = 0f
+            } catch (e: Exception) {
+                Log.w(TAG, "Standby stop on cancel failed", e)
+            }
         }
         pendingFadeInOnReady = false
         if (::activeSlot.isInitialized) {
@@ -592,9 +610,12 @@ class RadijasPlaybackService : MediaLibraryService() {
      * in-app playStation keeps its instant switch for TalkBack-critical feedback.
      */
     private fun tuneToStation(station: RadioStation) {
-        // P0-2: ALWAYS cancel an in-flight crossfade first — even a same-station
-        // re-tune (A -> B -> A zapping) must stop the standby before it can cut over.
-        cancelCrossfade()
+        val canPromoteStandby = crossfadeJob?.isActive != true &&
+            standbyStationId == station.id &&
+            standbyFresh() &&
+            standbySlot.exoPlayer.playbackState == Player.STATE_READY
+        // Only stop standby when we are NOT about to promote its fresh READY buffer!
+        cancelCrossfade(stopStandby = !canPromoteStandby)
         repository.setLastStationId(station.id)
         lastRequestedItem = station.toMediaItem(this)
         retryJob?.cancel()
@@ -604,7 +625,7 @@ class RadijasPlaybackService : MediaLibraryService() {
             applyGainDb(station.gainDb)
             return
         }
-        if (standbyStationId == station.id && standbyFresh()) {
+        if (canPromoteStandby) {
             crossfadeToStandby(station)
         } else {
             if (standbyStationId == station.id && standbyReady) {
@@ -839,7 +860,8 @@ class RadijasPlaybackService : MediaLibraryService() {
         sessionPlayer = TunerPlayerHolder(
             initialDelegate = activeSlot.exoPlayer,
             onTuneNext = { tuneByDelta(next = true) },
-            onTunePrevious = { tuneByDelta(next = false) }
+            onTunePrevious = { tuneByDelta(next = false) },
+            onStop = { stopPlayback() }
         )
 
         registerNetworkCallback()
