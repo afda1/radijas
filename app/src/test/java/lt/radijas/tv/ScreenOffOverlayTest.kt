@@ -302,7 +302,7 @@ class ScreenOffOverlayTest {
             "track (${trackBounds.right}) must sit left of clock/date corner (${dateBounds.left})",
             trackBounds.right.value <= dateBounds.left.value
         )
-        composeTestRule.onNodeWithTag("screen-off-corner-glow").assertExists()
+        composeTestRule.onNodeWithTag("screen-off-corner-glow").assertDoesNotExist()
         assertEquals(
             "clock and date must right-align in the corner cluster",
             clockBounds.right.value,

@@ -14,7 +14,7 @@ Lietuviškas radijas Android TV: vienas ekranas, 11 stočių ir jokio meniu.
 
 | Gold FM | Pasirinktas mygtukas „Patamsinti ekraną“ | Užtemdytas ekranas |
 |---|---|---|
-| <img src="docs/screenshots/current/gold-fm.png" alt="Gold FM groja su šiltu auksiniu fonu, dabartiniu laiku ir pilna data" width="100%"> | <img src="docs/screenshots/current/screen-control.png" alt="Pultu pasirinktas mygtukas Patamsinti ekraną, grojanti Lietus plytelė pažymėta taškeliu" width="100%"> | <img src="docs/screenshots/current/screen-off.png" alt="Užtemdytas ekranas juodame OLED fone: apačioje kairėje stotis ir daina, dešinėje laikrodis su pilna data ir švelniu kampo švytėjimu" width="100%"> |
+| <img src="docs/screenshots/current/gold-fm.png" alt="Gold FM groja su šiltu auksiniu fonu, dabartiniu laiku ir pilna data" width="100%"> | <img src="docs/screenshots/current/screen-control.png" alt="Pultu pasirinktas mygtukas Patamsinti ekraną, grojanti Lietus plytelė pažymėta taškeliu" width="100%"> | <img src="docs/screenshots/current/screen-off.png" alt="Užtemdytas ekranas grynai juodame fone: apačioje kairėje stotis ir daina, dešinėje laikrodis su pilna data" width="100%"> |
 
 Nuotraukos padarytos tiesiai iš programėlės Compose UI (1920×1080).
 
@@ -30,7 +30,7 @@ Pirmiausia savo tėvams, kad galėtų įsijungti radiją televizoriuje nesukdami
 - Paspaudus Home radijas toliau groja fone, valdomas per Google TV kortelę, pranešimą (ankstesnė, kita, stabdyti) arba balso paiešką. Grįžus į programėlę grojimas tęsiasi be pertrūkio.
 - Nutrūkus internetui automatiškai bando prisijungti iš naujo.
 - Ekrane matosi dabartinė daina, gyva garso banga, laikas, pilna lietuviška data ir visada matoma stočių juosta.
-- Užtemdytas ekranas: viršutinė dalis lieka visiškai juoda, apačioje kairėje rodoma stotis ir daina, o dešinėje laikrodis su pilna data ir vos juntamu pagal bosą kvėpuojančiu kampo švytėjimu. Tekstai kas minutę šiek tiek pasislenka OLED apsaugai. Garso mygtukai ir `CH+` / `CH-` veikia neatjungiant tamsaus režimo, o kiti mygtukai grąžina vaizdą. Tai juodas vaizdas, ne fizinis ekrano išjungimas.
+- Užtemdytas ekranas: grynai juodame fone apačioje kairėje rodoma stotis ir daina, o dešinėje laikrodis su pilna data. Tekstai kas minutę šiek tiek pasislenka OLED apsaugai. Garso mygtukai ir `CH+` / `CH-` veikia neatjungiant tamsaus režimo, o kiti mygtukai grąžina vaizdą. Tai juodas vaizdas, ne fizinis ekrano išjungimas.
 - Jokių paskyrų, reklamų ar analitikos. Radijo stočių ir metaduomenų serveriai mato įrenginio IP adresą.
 
 ## Kodėl taip paprastai?

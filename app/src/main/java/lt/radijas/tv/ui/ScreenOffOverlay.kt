@@ -114,7 +114,6 @@ fun ScreenOffOverlay(
             .padding(horizontal = 48.dp, vertical = 27.dp)
             .testTag("screen-off-overlay")
     ) {
-        ScreenOffCornerGlow(color = colors.primary)
         // Bottom-left: station + track (2 lines max), clear of the clock corner.
         Column(
             modifier = Modifier
@@ -193,62 +192,4 @@ fun ScreenOffOverlay(
             )
         }
     }
-}
-
-
-/**
- * Whisper-soft bass-breathing corner glow (Option 3): a radial brand wash anchored
- * bottom-right behind the night cluster, fading to transparent so ~80%+ of the OLED
- * stays pure black. Bass is collected into an isolated FloatState read only inside
- * onDrawBehind (0 Hz recomposition); stale samples decay smoothly to base.
- */
-@Composable
-private fun ScreenOffCornerGlow(color: Color) {
-    val levels by AudioLevelState.levels.collectAsStateWithLifecycle()
-    val bassState = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        // Collect continuously; decay toward 0 when samples go stale.
-        AudioLevelState.levels.collect { sample ->
-            val target = sample.bass.coerceIn(0f, 1f)
-            // Smooth release when stale (no fresh timestamp recently).
-            val now = android.os.SystemClock.elapsedRealtime()
-            val fresh = sample.updatedAt > 0L && now - sample.updatedAt < 400L
-            bassState.floatValue = if (fresh) {
-                bassState.floatValue + (target - bassState.floatValue) * 0.35f
-            } else {
-                bassState.floatValue * 0.90f
-            }
-            delay(40L)
-        }
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val center = Offset(size.width * 0.96f, size.height * 0.96f)
-                val radius = min(size.width, size.height) * 0.65f
-                // Cached once per size/color; breathing only scales draw alpha per frame.
-                val glow = Brush.radialGradient(
-                    colors = listOf(
-                        color.copy(alpha = 0.14f),
-                        color.copy(alpha = 0.07f),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = radius
-                )
-                onDrawBehind {
-                    val bass = bassState.floatValue.coerceIn(0f, 1f)
-                    // Breathing via draw-phase scale of radial falloff (alpha stays cached):
-                    // effective peak = 0.14 * scale^2 approx, whisper range 0.07..0.14.
-                    val breathScale = 0.92f + 0.16f * bass
-                    withTransform({
-                        scale(scaleX = breathScale, scaleY = breathScale, pivot = center)
-                    }) {
-                        drawCircle(brush = glow, radius = radius, center = center)
-                    }
-                }
-            }
-            .testTag("screen-off-corner-glow")
-    )
 }
