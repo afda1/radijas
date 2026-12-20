@@ -3,6 +3,17 @@ package lt.radijas.tv.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -49,7 +60,8 @@ fun StationShelf(
     // default and never share the state.
     listState: LazyListState = rememberLazyListState(),
     // Remembers which tile was left when focus goes up to the screen-off control.
-    focusState: ShelfFocusState? = null
+    focusState: ShelfFocusState? = null,
+    screenOffFocusRequester: FocusRequester? = null
 ) {
     val focusRequesters = remember(stations) {
         stations.associate { station -> station.id to FocusRequester() }
@@ -99,9 +111,10 @@ fun StationShelf(
     }
 
     val pageBackground = MaterialTheme.colorScheme.background
+    Column(modifier = modifier) {
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth().drawWithContent {
+        modifier = Modifier.fillMaxWidth().drawWithContent {
             drawContent()
             // Fade only at physical edges, never over the safe-area focused card.
             val edge = 28.dp.toPx()
@@ -129,8 +142,38 @@ fun StationShelf(
                 focusRequester = focusRequesters.getValue(station.id),
                 onSelect = select,
                 isPlaying = station.id == playingId,
-                onFocused = { lastFocusedId = station.id }
+                onFocused = { lastFocusedId = station.id },
+                upFocusRequester = screenOffFocusRequester
             )
         }
+    }
+    Spacer(Modifier.height(8.dp))
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 48.dp)
+            .height(3.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+            .testTag("shelf-position-bar")
+    ) {
+        val info = listState.layoutInfo
+        val total = info.totalItemsCount.coerceAtLeast(1)
+        val visible = info.visibleItemsInfo
+        val thumbFraction = if (visible.isEmpty()) 1f else (visible.size.toFloat() / total.toFloat()).coerceIn(0.04f, 1f)
+        val startFraction = if (visible.isEmpty()) 0f else (visible.first().offset.toFloat() / total.toFloat()).coerceIn(0f, 1f - thumbFraction)
+        // visibleItemsInfo.offset is in px within the viewport; index/total is the stable mapping.
+        val firstIndexFraction = if (visible.isEmpty()) 0f else (visible.first().index.toFloat() / total.toFloat()).coerceIn(0f, 1f - thumbFraction)
+        @Suppress("UNUSED_EXPRESSION") startFraction
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = maxWidth * firstIndexFraction)
+                .fillMaxWidth(thumbFraction)
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f))
+        )
+    }
     }
 }

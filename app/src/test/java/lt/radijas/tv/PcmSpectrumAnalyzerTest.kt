@@ -33,6 +33,30 @@ class PcmSpectrumAnalyzerTest {
         return buf
     }
 
+    private fun bufferWithTone(
+        totalFrames: Int,
+        toneStartFrame: Int,
+        toneFrames: Int,
+        freqHz: Double,
+        channels: Int = 2
+    ): ByteBuffer {
+        val buf = ByteBuffer.allocate(totalFrames * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (frame in 0 until totalFrames) {
+            val i = frame - toneStartFrame
+            val sample = if (i in 0 until toneFrames) {
+                (sin(2.0 * PI * freqHz * i / 44_100) * 0.5 * Short.MAX_VALUE)
+                    .roundToInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                    .toShort()
+            } else {
+                0
+            }
+            repeat(channels) { buf.putShort(sample) }
+        }
+        buf.flip()
+        return buf
+    }
+
     @Test
     fun `silence and empty or odd buffers produce zero bands`() {
         assertEquals(AudioBands(0f, 0f, 0f), analyzer.measureBands(ByteBuffer.allocate(0), 44_100, 2))
@@ -67,5 +91,52 @@ class PcmSpectrumAnalyzerTest {
         assertEquals(4, pcm.position())
         assertEquals(520, pcm.limit())
         assertEquals(ByteOrder.BIG_ENDIAN, pcm.order())
+    }
+
+    @Test
+    fun `transient later in a large buffer is not dropped`() {
+        val channels = 2
+        val totalFrames = 1024
+        val pcm = ByteBuffer.allocate(totalFrames * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(512 * channels) {
+            pcm.putShort(0)
+        }
+        for (i in 0 until 512) {
+            val sample = (sin(2.0 * PI * 200.0 * i / 44_100) * 0.5 * Short.MAX_VALUE)
+                .roundToInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+            repeat(channels) { pcm.putShort(sample) }
+        }
+        pcm.flip()
+
+        val bands = analyzer.measureBands(pcm, 44_100, channels)
+        assertTrue("late 200 Hz transient must be detected (${bands})", bands.bass > 0.45f)
+    }
+
+    @Test
+    fun `transient at the very end of a 4096-frame buffer is not dropped`() {
+        // Bounded analysis (Task 4): at most first + last 512-frame windows, so a
+        // 4096-frame buffer ending in a tone must still surface it via the last window.
+        val bands = analyzer.measureBands(
+            bufferWithTone(totalFrames = 4096, toneStartFrame = 4096 - 512, toneFrames = 512, freqHz = 200.0),
+            44_100, 2
+        )
+        assertTrue("tail transient must be detected (${bands})", bands.bass > 0.45f)
+    }
+
+    @Test
+    fun `partial buffers below 512 frames are clean and finite`() {
+        listOf(1, 7, 100, 511).forEach { frames ->
+            val bands = analyzer.measureBands(sinePcm(200.0, frames = frames), 44_100, 2)
+            assertTrue(
+                "${frames} frames: bands must be finite (${bands})",
+                bands.bass.isFinite() && bands.mid.isFinite() && bands.treble.isFinite()
+            )
+            assertTrue("${frames} frames: bands must be in [0,1] (${bands})",
+                bands.bass in 0f..1f && bands.mid in 0f..1f && bands.treble in 0f..1f)
+        }
+        assertEquals(AudioBands(0f, 0f, 0f), analyzer.measureBands(
+            bufferWithTone(totalFrames = 100, toneStartFrame = 1000, toneFrames = 0, freqHz = 200.0), 44_100, 2))
     }
 }

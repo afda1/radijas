@@ -67,7 +67,8 @@ class HeroPanelTest {
     }
 
     @Test
-    fun `long track title stays complete without an ellipsis`() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `long track title ellipsizes to one line`() {
         val title = "Atlikėjas - labai ilgas kūrinio pavadinimas, kuris netelpa į vieną eilutę televizoriaus ekrane"
         composeTestRule.setContent {
             RadijasTheme(stationId = station.id) {
@@ -78,7 +79,7 @@ class HeroPanelTest {
         composeTestRule.onNodeWithTag("hero-track-title")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertTrue("long title must be laid out", layouts.isNotEmpty())
-        assertTrue("the full title must not be replaced by an ellipsis", !layouts.single().isLineEllipsized(0))
+        assertTrue("long title must ellipsize to one line (no infinite marquee)", layouts.single().isLineEllipsized(0))
     }
 
     @Test
@@ -183,6 +184,7 @@ class HeroPanelTest {
         assertTrue("the control has room for a visible label", button.right.value - button.left.value > 48f)
         composeTestRule.onNodeWithText("Patamsinti ekraną").assertExists()
         composeTestRule.onNodeWithTag("hero-status").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Gyvai").assertExists()
         val equalizer = composeTestRule.onNodeWithTag("hero-equalizer").getUnclippedBoundsInRoot()
         assertTrue(
             "the fluid wave equalizer must span the wide hero slot: ${(equalizer.right - equalizer.left).value}",
@@ -237,6 +239,35 @@ class HeroPanelTest {
 
         composeTestRule.onNodeWithTag("screen-off-button").assertIsFocused()
     }
+    @Test
+    fun `playing shows wave at least 160dp and Gyvai text without live region`() {
+        composeTestRule.setContent {
+            RadijasTheme(stationId = station.id) {
+                HeroPanel(station = station, status = PlayerStatus.PLAYING, modifier = Modifier.requiredSize(864.dp, 254.dp))
+            }
+        }
+        val wave = composeTestRule.onNodeWithTag("hero-equalizer").getUnclippedBoundsInRoot()
+        assertTrue("wave must be >=160dp: ${(wave.right-wave.left).value}", (wave.right-wave.left).value >= 160f)
+        composeTestRule.onNodeWithText("Gyvai").assertExists()
+        composeTestRule.onNodeWithTag("hero-status").assertDoesNotExist()
+        val gyvaiLeft = composeTestRule.onNodeWithText("Gyvai").getUnclippedBoundsInRoot().left
+        assertTrue("Gyvai must sit right of wave", gyvaiLeft.value >= wave.right.value)
+    }
+
+    @Test
+    fun `no connection status uses error color`() {
+        composeTestRule.setContent {
+            RadijasTheme(stationId = station.id) {
+                HeroPanel(station = station, status = PlayerStatus.NO_CONNECTION, modifier = Modifier.requiredSize(864.dp, 254.dp))
+            }
+        }
+        composeTestRule.waitForIdle()
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithTag("hero-status").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val expected = lt.radijas.tv.ui.theme.stationScheme(station.id).error
+        assertEquals(expected, layouts.single().layoutInput.style.color)
+    }
+
     @Test
     fun `down from the screen-off control returns to the station that was left`() {
         // The real screen, because the down key is wired there through ShelfFocusState.

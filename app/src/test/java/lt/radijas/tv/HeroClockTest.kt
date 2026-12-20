@@ -28,7 +28,9 @@ import lt.radijas.tv.ui.ClockDateText
 import lt.radijas.tv.ui.HeroPanel
 import lt.radijas.tv.ui.PlayerStatus
 import lt.radijas.tv.ui.formatClockDate
-import lt.radijas.tv.ui.theme.OutfitFamily
+import lt.radijas.tv.ui.theme.HeroClockAlpha
+import lt.radijas.tv.ui.theme.PlusJakartaSansFontFamily
+import lt.radijas.tv.ui.theme.RadijasTypography
 import lt.radijas.tv.ui.theme.RadijasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -147,7 +149,7 @@ class HeroClockTest {
     }
 
     @Test
-    fun `clock text uses tabular numerals and Outfit font`() {
+    fun `clock text uses tabular numerals and Plus Jakarta Sans font`() {
         val fixedNowMs = epochMs(2026, Calendar.NOVEMBER, 14, 18, 25)
         val station = stations.first()
 
@@ -168,15 +170,17 @@ class HeroClockTest {
         assertTrue("clock text must be laid out", layouts.isNotEmpty())
         val style = layouts.single().layoutInput.style
         assertEquals("tnum", style.fontFeatureSettings)
-        assertEquals(OutfitFamily, style.fontFamily)
-        assertEquals(60.sp, style.fontSize)
-        assertEquals(FontWeight.Normal, style.fontWeight)
+        assertEquals(PlusJakartaSansFontFamily, style.fontFamily)
+        assertEquals(44.sp, style.fontSize)
+        assertEquals(RadijasTypography.displayMedium.fontSize, style.fontSize)
+        assertEquals(FontWeight.Light, style.fontWeight)
+        assertTrue("clock alpha must be HeroClockAlpha", kotlin.math.abs(style.color.alpha - HeroClockAlpha) < 0.01f)
 
         val dateLayouts = mutableListOf<TextLayoutResult>()
         composeTestRule.onNodeWithTag("hero-date")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(dateLayouts) }
         val dateStyle = dateLayouts.single().layoutInput.style
-        assertEquals(OutfitFamily, dateStyle.fontFamily)
+        assertEquals(PlusJakartaSansFontFamily, dateStyle.fontFamily)
         assertEquals(FontWeight.Normal, dateStyle.fontWeight)
     }
 

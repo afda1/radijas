@@ -242,4 +242,12 @@ class StationShelfTest {
             )
         }
     }
+
+    @Test
+    fun `shelf position bar exists and is not focusable`() {
+        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}) }
+        composeTestRule.onNodeWithTag("shelf-position-bar").assertExists()
+        composeTestRule.onNodeWithTag("shelf-position-bar")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+    }
 }

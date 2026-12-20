@@ -3,7 +3,9 @@ package lt.radijas.tv
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import lt.radijas.tv.data.repository.RadioRepository
+import lt.radijas.tv.ui.theme.HeroClockAlpha
 import lt.radijas.tv.ui.theme.stationColors
+import lt.radijas.tv.ui.theme.stationScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,8 +71,8 @@ class StationPaletteTest {
                     compose(c.onSurface, peakGlow(c.primaryContainer, c.surface), 0.74f) to
                         peakGlow(c.primaryContainer, c.surface)
                     ),
-                "hero clock 90% over peak top-right glow" to (
-                    compose(c.onSurface, peakGlow(c.primaryContainer, c.surface), 0.90f) to
+                "hero clock ${HeroClockAlpha} over peak top-right glow" to (
+                    compose(c.onSurface, peakGlow(c.primaryContainer, c.surface), HeroClockAlpha) to
                         peakGlow(c.primaryContainer, c.surface)
                     ),
             )
@@ -78,6 +80,24 @@ class StationPaletteTest {
                 val ratio = contrast(pair.first, pair.second)
                 assertTrue("${station.id} $name: $ratio", ratio >= 4.5)
             }
+        }
+    }
+
+    @Test
+    fun `error role keeps contrast on surface and over peak glow on every station`() {
+        val error = 0xFFFFB4ABL
+        stations.forEach { station ->
+            val c = stationColors.getValue(station.id)
+            val scheme = stationScheme(station.id)
+            assertEquals(androidx.compose.ui.graphics.Color(0xFFFFB4AB), scheme.error)
+            assertTrue(
+                "${station.id} error on surface: ${contrast(error, c.surface)}",
+                contrast(error, c.surface) >= 4.5,
+            )
+            assertTrue(
+                "${station.id} error on peak glow: ${contrast(error, peakGlow(c.primaryContainer, c.surface))}",
+                contrast(error, peakGlow(c.primaryContainer, c.surface)) >= 4.5,
+            )
         }
     }
 

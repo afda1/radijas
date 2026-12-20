@@ -19,8 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import lt.radijas.tv.ui.theme.HeroClockAlpha
+import lt.radijas.tv.ui.theme.RadijasDateTextStyle
+import lt.radijas.tv.ui.theme.RadijasTypography
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -144,7 +145,6 @@ internal fun HeroClock(
 ) {
     val clockDate = rememberClockDate(nowMs)
     val colors = MaterialTheme.colorScheme
-    val noFontPad = PlatformTextStyle(includeFontPadding = false)
 
     Column(
         modifier = modifier.testTag("hero-clock-container"),
@@ -153,15 +153,8 @@ internal fun HeroClock(
         Text(
             text = clockDate.time,
             modifier = Modifier.testTag("hero-clock"),
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 60.sp,
-                lineHeight = 64.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = (-2.0).sp,
-                fontFeatureSettings = "tnum",
-                platformStyle = noFontPad
-            ),
-            color = colors.onSurface.copy(alpha = 0.92f),
+            style = RadijasTypography.displayMedium,
+            color = colors.onSurface.copy(alpha = HeroClockAlpha),
             maxLines = 1,
             softWrap = false
         )
@@ -169,12 +162,7 @@ internal fun HeroClock(
         Text(
             text = "${clockDate.weekday}\n${clockDate.monthDay}",
             modifier = Modifier.testTag("hero-date"),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 18.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Normal,
-                platformStyle = noFontPad
-            ),
+            style = RadijasDateTextStyle,
             color = colors.onSurface.copy(alpha = 0.74f),
             textAlign = TextAlign.End,
             maxLines = 2,

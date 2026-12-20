@@ -1,6 +1,23 @@
 package lt.radijas.tv
 
 import android.view.KeyEvent
+import lt.radijas.tv.ui.PlayerStatus
+
+/** Idle time while playing before the screen dims automatically into the ambient clock mode. */
+internal const val AUTO_SCREEN_OFF_MS = 3 * 60_000L
+
+/**
+ * Whether the inactivity timer should count toward automatic screen dimming.
+ *
+ * Only counts while the app is visible, the screen is still lit, and audio is actually playing:
+ * error or connecting states stay visible so the viewer is not left staring at a dark clock
+ * over a silent television.
+ */
+internal fun shouldAutoScreenOff(
+    screenOff: Boolean,
+    isResumed: Boolean,
+    status: PlayerStatus
+): Boolean = !screenOff && isResumed && status == PlayerStatus.PLAYING
 
 /** What happens to one remote key event while the black screen may be up. */
 internal enum class ScreenOffAction {

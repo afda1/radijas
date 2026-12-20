@@ -8,6 +8,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import lt.radijas.tv.R
+import lt.radijas.tv.RelaunchDecision
+import lt.radijas.tv.RelaunchPolicy
 import lt.radijas.tv.data.model.RadioStation
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
@@ -46,6 +48,7 @@ class RadioPlayerManager(private val context: Context) {
 
     private var currentStation: RadioStation? = null
     private var pendingStation: RadioStation? = null
+    private var pendingEnsureStation: RadioStation? = null
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -80,9 +83,13 @@ class RadioPlayerManager(private val context: Context) {
                 controller = c
                 c.addListener(playerListener)
                 Log.d(TAG, "MediaController connected")
+                val ensureStation = pendingEnsureStation
+                pendingEnsureStation = null
                 val station = pendingStation
                 pendingStation = null
-                if (station != null) {
+                if (ensureStation != null && station == null) {
+                    applyEnsurePlaying(c, ensureStation)
+                } else if (station != null) {
                     playStation(station)
                 } else {
                     _playerState.value = deriveState(c)
@@ -94,6 +101,7 @@ class RadioPlayerManager(private val context: Context) {
                 // Allow the next play request to try again.
                 controllerFuture = null
                 pendingStation = null
+                pendingEnsureStation = null
                 _playerState.value = PlayerState.Error(context.getString(R.string.stream_unavailable))
             }
         }, MoreExecutors.directExecutor())
@@ -120,6 +128,50 @@ class RadioPlayerManager(private val context: Context) {
             else -> R.string.stream_unavailable
         }
     )
+
+    /**
+     * Task 5: start [station] only if the service is not already trying to play.
+     * Used on activity (re)creation so a still-running stream is adopted, never
+     * audibly restarted. When the service is on a different station, that station is
+     * adopted as current (callers observe [currentMediaId]); when it is not playing
+     * at all, this is identical to [playStation].
+     */
+    fun ensurePlaying(station: RadioStation) {
+        val c = controller
+        if (c == null) {
+            // Not connected yet: queue an ensure-check instead of blindly playing.
+            pendingEnsureStation = station
+            connectToPlaybackService()
+            return
+        }
+        applyEnsurePlaying(c, station)
+    }
+
+    private fun applyEnsurePlaying(c: MediaController, station: RadioStation) {
+        when (RelaunchPolicy.ensureDecision(
+            requestedStationId = station.id,
+            currentMediaId = c.currentMediaItem?.mediaId,
+            playWhenReady = c.playWhenReady
+        )) {
+            RelaunchDecision.KEEP_CURRENT -> {
+                currentStation = station
+                _playerState.value = deriveState(c)
+                _currentMediaId.value = c.currentMediaItem?.mediaId
+                _playWhenReady.value = c.playWhenReady
+            }
+            RelaunchDecision.ADOPT_CURRENT -> {
+                val adoptedId = c.currentMediaItem?.mediaId
+                currentStation = currentStation?.takeIf { it.id == adoptedId }
+                    ?: pendingStation?.takeIf { it.id == adoptedId }
+                // Adopted station is unknown to this manager instance on recreation;
+                // MainActivity resolves the full RadioStation from currentMediaId.
+                _playerState.value = deriveState(c)
+                _currentMediaId.value = adoptedId
+                _playWhenReady.value = c.playWhenReady
+            }
+            RelaunchDecision.START_REQUESTED -> playStation(station)
+        }
+    }
 
     fun playStation(station: RadioStation) {
         Log.d(TAG, "Station requested: ${station.id}")
@@ -168,6 +220,12 @@ class RadioPlayerManager(private val context: Context) {
      * connection died would only replay a stale buffer, and a fresh media item is also what
      * resets the service's reconnect backoff.
      */
+    /** Task 5: adopt a station the service is already playing (activity recreation). */
+    fun adoptStation(station: RadioStation) {
+        currentStation = station
+        _currentMediaId.value = station.id
+    }
+
     fun retry() {
         val station = currentStation
         if (station == null) {
@@ -185,6 +243,7 @@ class RadioPlayerManager(private val context: Context) {
     fun stop() {
         // A station that is still waiting for the controller must not start playing after the user left.
         pendingStation = null
+        pendingEnsureStation = null
         // Pause first: the service only reschedules a reconnect while playWhenReady, so this also
         // cancels a retry that was already in flight.
         controller?.pause()
@@ -206,6 +265,7 @@ class RadioPlayerManager(private val context: Context) {
     fun release() {
         released = true
         pendingStation = null
+        pendingEnsureStation = null
         _playWhenReady.value = false
         controller?.removeListener(playerListener)
         controller = null

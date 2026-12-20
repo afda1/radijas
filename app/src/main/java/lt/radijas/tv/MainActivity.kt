@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,6 +54,8 @@ class MainActivity : ComponentActivity() {
     /** The black frame that replaces "screen off"; any remote key brings it back. */
     private var screenOff by mutableStateOf(false)
     private var hintVisible by mutableStateOf(false)
+    private var isResumed by mutableStateOf(false)
+    private var interactionGeneration by mutableIntStateOf(0)
     private val leaveGuard = LeavePlaybackGuard()
     private val leaveHandler = Handler(Looper.getMainLooper())
     private val dreamReceiver = object : BroadcastReceiver() {
@@ -76,12 +79,28 @@ class MainActivity : ComponentActivity() {
         val station = StartupStation.resolve(repository)
         currentStation = station
         repository.setLastStationId(station.id)
-        playerManager.playStation(station)
+        // Task 5: on recreation the service may still be playing (possibly another
+        // station, mid-reconnect). Adopt it via ensurePlaying instead of audibly
+        // restarting; only a stopped/cold service actually starts [station].
+        playerManager.ensurePlaying(station)
 
         setContent {
             RadijasTheme(stationId = currentStation?.id ?: StartupStation.DEFAULT_ID) {
                 val playerState by playerManager.playerState.collectAsStateWithLifecycle()
                 val playWhenReady by playerManager.playWhenReady.collectAsStateWithLifecycle()
+                val serviceMediaId by playerManager.currentMediaId.collectAsStateWithLifecycle()
+                // Task 5 adoption: service already playing a different station after
+                // recreation — follow it in the UI instead of cutting audio over.
+                LaunchedEffect(serviceMediaId) {
+                    val adoptedId = serviceMediaId
+                    if (adoptedId != null && adoptedId != currentStation?.id && playWhenReady) {
+                        repository.stations.firstOrNull { it.id == adoptedId }?.let { adopted ->
+                            currentStation = adopted
+                            repository.setLastStationId(adopted.id)
+                            playerManager.adoptStation(adopted)
+                        }
+                    }
+                }
                 val trackTitle by playerManager.trackTitle.collectAsStateWithLifecycle()
 
                 LaunchedEffect(playerState) { trackSilence(playerState) }
@@ -123,6 +142,16 @@ class MainActivity : ComponentActivity() {
                         delay(SCREEN_OFF_HINT_MS)
                         hintVisible = false
                     }
+                }
+                val autoScreenOff = shouldAutoScreenOff(
+                    screenOff = screenOff,
+                    isResumed = isResumed,
+                    status = status
+                )
+                LaunchedEffect(autoScreenOff, interactionGeneration) {
+                    if (!autoScreenOff) return@LaunchedEffect
+                    delay(AUTO_SCREEN_OFF_MS)
+                    screenOff = true
                 }
                 BackHandler(enabled = screenOff) { screenOff = false }
                 Box(Modifier.fillMaxSize()) {
@@ -216,7 +245,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isResumed = true
+        interactionGeneration++
         leaveGuard.onResumed()
+    }
+
+    override fun onPause() {
+        isResumed = false
+        super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        interactionGeneration++
     }
 
     override fun onUserLeaveHint() {

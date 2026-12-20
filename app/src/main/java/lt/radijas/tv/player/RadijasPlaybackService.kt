@@ -59,8 +59,11 @@ class RadijasPlaybackService : MediaLibraryService() {
     private var retryAttempt = 0
     private var retryJob: Job? = null
     private val powerMetadata = PowerMetadataClient()
+    private val powerRetryPolicy = PowerTitleRetryPolicy()
     private var metadataJob: Job? = null
     private var metadataStationId: String? = null
+    // When continuous silence began (elapsed realtime); 0 = currently audible.
+    private var silentSinceMs = 0L
 
     // Elapsed-realtime timestamp of the last pause, used to jump back to the live edge on resume.
     private var pausedAtMs = 0L
@@ -175,6 +178,11 @@ class RadijasPlaybackService : MediaLibraryService() {
 
             // A live stream never really ends: STATE_ENDED means the server dropped the connection.
             if (playbackState == Player.STATE_ENDED && player.playWhenReady) {
+                // Task 5 clear rule: an ended stream's song is stale; brief BUFFERING
+                // hiccups (RECONNECTING) keep the title, ENDED does not.
+                if (shouldClearTrackTitle(playbackState, silentForMs = 0L)) {
+                    TrackTitleState.clear()
+                }
                 scheduleReconnect()
             }
 
@@ -257,22 +265,45 @@ class RadijasPlaybackService : MediaLibraryService() {
     }
 
     private fun syncPowerMetadata() {
+        // Task 5 clear rule, silence half: track how long playback has been inaudible.
+        // Brief buffering (RECONNECTING) preserves the title; at the 30s NO_CONNECTION
+        // threshold the shown song is stale and is cleared exactly once.
+        if (player.isPlaying) {
+            silentSinceMs = 0L
+        } else {
+            if (silentSinceMs == 0L) silentSinceMs = SystemClock.elapsedRealtime()
+            val silentForMs = SystemClock.elapsedRealtime() - silentSinceMs
+            if (shouldClearTrackTitle(player.playbackState, silentForMs) &&
+                TrackTitleState.title.value != null
+            ) {
+                TrackTitleState.clear()
+            }
+        }
         val stationId = player.currentMediaItem?.mediaId
             ?.takeIf { player.isPlaying && it in setOf("powerhit", "powerhitgold") }
         if (stationId == metadataStationId && (stationId == null || metadataJob?.isActive == true)) return
         metadataJob?.cancel()
         metadataStationId = stationId
         metadataJob = null
+        powerRetryPolicy.reset()
         if (stationId == null) return
         metadataJob = serviceScope.launch {
             while (true) {
-                val title = powerMetadata.powerTitle(stationId)
+                val result = powerMetadata.fetchPowerTitle(stationId)
                 if (player.currentMediaItem?.mediaId == stationId && player.isPlaying) {
-                    TrackTitleState.update(title)
-                    try {
-                        triggerNotificationUpdate()
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Notification update failed", e)
+                    val shown = TrackTitleState.title.value
+                    val next = powerRetryPolicy.apply(result, shown)
+                    if (isTrackTitleChange(next, shown)) {
+                        // Track() titles are already parsed; retention keeps `shown`.
+                        // EmptyOrStale/NetworkError-exhausted clear via update(null).
+                        TrackTitleState.update(next)
+                        if (isTrackTitleChange(TrackTitleState.title.value, shown)) {
+                            try {
+                                triggerNotificationUpdate()
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Notification update failed", e)
+                            }
+                        }
                     }
                 }
                 delay(20_000L)
@@ -296,6 +327,12 @@ class RadijasPlaybackService : MediaLibraryService() {
     }
 
     private fun restartStream() {
+        // Task 5 guard: a pause landing before this (possibly posted) restart executes
+        // must never be overridden by stale reconnect/resume intent.
+        if (!shouldRestartStream(player.playWhenReady)) {
+            Log.d(TAG, "Restart skipped - no longer playWhenReady")
+            return
+        }
         val item = player.currentMediaItem ?: lastRequestedItem
         if (item == null) {
             Log.d(TAG, "Restart skipped - nothing to play")
@@ -349,9 +386,13 @@ class RadijasPlaybackService : MediaLibraryService() {
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean
-            ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(TeeAudioProcessor(LevelAudioBufferSink())))
-                .build()
+            ): AudioSink {
+                val tracker = SynchronizedAudioLevelTracker()
+                val delegate = DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(TeeAudioProcessor(tracker.bufferSink)))
+                    .build()
+                return SynchronizedLevelAudioSink(delegate, tracker)
+            }
         }
         player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(httpDataSourceFactory))
@@ -425,6 +466,8 @@ class RadijasPlaybackService : MediaLibraryService() {
         // instead of leaving an idle „playing" card behind while the app is still bound.
         player.clearMediaItems()
         lastRequestedItem = null
+        silentSinceMs = 0L
+        powerRetryPolicy.reset()
         TrackTitleState.clear()
     }
 

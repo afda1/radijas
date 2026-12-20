@@ -16,4 +16,28 @@ object RelaunchPolicy {
         currentStationId: String?,
         playWhenReady: Boolean
     ): Boolean = currentStationId != requestedStationId || !playWhenReady
+
+    /**
+     * Task 5 adoption decision for `RadioPlayerManager.ensurePlaying` (used on activity
+     * creation/recreation, where the service may already be playing):
+     * - service already trying to play the *same* station (even mid-reconnect): keep it.
+     * - service already trying to play a *different* station: adopt that station in the
+     *   UI instead of audibly cutting over.
+     * - otherwise (cold start, stopped, or nothing loaded): start the requested station.
+     */
+    internal fun ensureDecision(
+        requestedStationId: String,
+        currentMediaId: String?,
+        playWhenReady: Boolean
+    ): RelaunchDecision = when {
+        !playWhenReady || currentMediaId == null -> RelaunchDecision.START_REQUESTED
+        currentMediaId == requestedStationId -> RelaunchDecision.KEEP_CURRENT
+        else -> RelaunchDecision.ADOPT_CURRENT
+    }
+}
+
+internal enum class RelaunchDecision {
+    START_REQUESTED,
+    KEEP_CURRENT,
+    ADOPT_CURRENT
 }

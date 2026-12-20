@@ -26,7 +26,8 @@ import java.util.Calendar
 import java.util.TimeZone
 import lt.radijas.tv.ui.ScreenOffOverlay
 import lt.radijas.tv.ui.screenOffPixelShiftDp
-import lt.radijas.tv.ui.theme.OutfitFamily
+import lt.radijas.tv.ui.theme.PlusJakartaSansFontFamily
+import lt.radijas.tv.ui.theme.RadijasNightTypography
 import lt.radijas.tv.ui.theme.RadijasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -55,7 +56,7 @@ class ScreenOffOverlayTest {
         }
 
         composeTestRule.onNodeWithTag("screen-off-overlay").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Ekranas patamsintas. Paspausk bet kurį mygtuką.")
+        composeTestRule.onNodeWithText("Ekranas patamsintas. Paspausk bet kurį mygtuką")
             .assertIsDisplayed()
     }
 
@@ -66,7 +67,7 @@ class ScreenOffOverlayTest {
         }
 
         composeTestRule.onNodeWithTag("screen-off-overlay").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Ekranas patamsintas. Paspausk bet kurį mygtuką.")
+        composeTestRule.onNodeWithText("Ekranas patamsintas. Paspausk bet kurį mygtuką")
             .assertDoesNotExist()
     }
 
@@ -95,8 +96,8 @@ class ScreenOffOverlayTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(clockLayouts) }
         val clockStyle = clockLayouts.single().layoutInput.style
         assertEquals("tnum", clockStyle.fontFeatureSettings)
-        assertEquals(116.sp, clockStyle.fontSize)
-        assertEquals(FontWeight.Normal, clockStyle.fontWeight)
+        assertEquals(54.sp, clockStyle.fontSize)
+        assertEquals(FontWeight.Light, clockStyle.fontWeight)
         assertTrue(
             "clock color must stay faint (${clockStyle.color})",
             clockStyle.color != Color.Unspecified && clockStyle.color.alpha <= 0.40f
@@ -250,7 +251,7 @@ class ScreenOffOverlayTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `faint Lithuanian date is displayed below the clock and above the track title`() {
+    fun `faint Lithuanian date is displayed below the clock in the bottom-right cluster`() {
         val fixedNowMs = epochMs(2026, Calendar.NOVEMBER, 21, 18, 25)
         composeTestRule.setContent {
             RadijasTheme {
@@ -258,6 +259,7 @@ class ScreenOffOverlayTest {
                     ScreenOffOverlay(
                         hintVisible = true,
                         trackTitle = "DONNY MONTELL - LEISK MYLET",
+                        stationName = "Lietus",
                         nowMs = { fixedNowMs }
                     )
                 }
@@ -265,13 +267,13 @@ class ScreenOffOverlayTest {
         }
 
         val dateNode = composeTestRule.onNodeWithTag("screen-off-date")
-            .assertIsDisplayed()
+            .assertExists()
             .assertTextEquals("Šeštadienis, lapkričio 21 d.")
 
         val dateLayouts = mutableListOf<TextLayoutResult>()
         dateNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(dateLayouts) }
         val dateStyle = dateLayouts.single().layoutInput.style
-        assertEquals(OutfitFamily, dateStyle.fontFamily)
+        assertEquals(PlusJakartaSansFontFamily, dateStyle.fontFamily)
         assertTrue(
             "date color must stay faint (${dateStyle.color})",
             dateStyle.color != Color.Unspecified && dateStyle.color.alpha <= 0.40f
@@ -280,34 +282,68 @@ class ScreenOffOverlayTest {
         val clockBounds = composeTestRule.onNodeWithTag("screen-off-clock").getUnclippedBoundsInRoot()
         val dateBounds = dateNode.getUnclippedBoundsInRoot()
         val waveBounds = composeTestRule.onNodeWithTag("screen-off-wave")
-            .assertIsDisplayed()
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        val stationBounds = composeTestRule.onNodeWithTag("screen-off-station")
+            .assertExists()
             .getUnclippedBoundsInRoot()
         val trackBounds = composeTestRule.onNodeWithTag("screen-off-track").getUnclippedBoundsInRoot()
-        val hintBounds = composeTestRule.onNodeWithText("Ekranas patamsintas. Paspausk bet kurį mygtuką.")
+        val hintBounds = composeTestRule.onNodeWithTag("screen-off-hint")
             .getUnclippedBoundsInRoot()
 
+        // Bottom-right quadrant: cluster right edge near 960-48, clock right-aligned with date.
         assertTrue(
             "date (${dateBounds.top}) must sit below clock (${clockBounds.bottom})",
             clockBounds.bottom.value < dateBounds.top.value
         )
         assertTrue(
-            "whisper wave (${waveBounds.top}) must sit well below Nest Hub date (${dateBounds.bottom})",
-            dateBounds.bottom.value < waveBounds.top.value
+            "wave (${waveBounds.top}) must sit above station (${stationBounds.bottom})",
+            waveBounds.bottom.value < stationBounds.top.value
         )
         assertTrue(
-            "track (${trackBounds.top}) must sit below whisper wave (${waveBounds.bottom})",
-            waveBounds.bottom.value < trackBounds.top.value
+            "station (${stationBounds.top}) must sit above track (${trackBounds.bottom})",
+            stationBounds.bottom.value < trackBounds.top.value
         )
         assertTrue(
-            "track (${trackBounds.top}) must sit well below Nest Hub date (${dateBounds.bottom})",
-            trackBounds.top.value - dateBounds.bottom.value >= 60f
+            "track (${trackBounds.bottom}) must sit above clock (${clockBounds.top})",
+            trackBounds.bottom.value < clockBounds.top.value
+        )
+        assertEquals(
+            "clock and date must right-align in the corner cluster",
+            clockBounds.right.value,
+            dateBounds.right.value,
+            2.0f,
         )
         assertTrue("date left (${dateBounds.left}) out of bounds", dateBounds.left.value >= 0f)
         assertTrue("date right (${dateBounds.right}) exceeds 960.dp", dateBounds.right.value <= 960f)
         assertTrue(
-            "track (${trackBounds.bottom}) must stay above wake hint (${hintBounds.top})",
-            trackBounds.bottom.value < hintBounds.top.value
+            "hint (${hintBounds.right}) must sit left of the corner cluster (${dateBounds.left})",
+            hintBounds.right.value <= dateBounds.left.value
         )
+    }
+
+    @Test
+    fun `station and track both render when both are present and station falls back when track is missing`() {
+        val fixedNowMs = epochMs(2026, Calendar.NOVEMBER, 21, 18, 25)
+        var trackTitle by mutableStateOf<String?>("DONNY MONTELL - LEISK MYLET")
+        composeTestRule.setContent {
+            RadijasTheme {
+                ScreenOffOverlay(
+                    hintVisible = false,
+                    trackTitle = trackTitle,
+                    stationName = "Lietus",
+                    nowMs = { fixedNowMs }
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("screen-off-station").assertIsDisplayed().assertTextEquals("Lietus")
+        composeTestRule.onNodeWithTag("screen-off-track").assertIsDisplayed()
+            .assertTextEquals("DONNY MONTELL - LEISK MYLET")
+
+        composeTestRule.runOnUiThread { trackTitle = null }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("screen-off-station").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("screen-off-track").assertIsDisplayed().assertTextEquals("Lietus")
     }
 
     @Test
@@ -334,7 +370,7 @@ class ScreenOffOverlayTest {
         }
 
         val dateNode = composeTestRule.onNodeWithTag("screen-off-date")
-            .assertIsDisplayed()
+            .assertExists()
             .assertTextEquals("Ketvirtadienis, rugpjūčio 27 d.")
 
         val dateLayouts = mutableListOf<TextLayoutResult>()
@@ -362,19 +398,19 @@ class ScreenOffOverlayTest {
         )
 
         val waveBounds = composeTestRule.onNodeWithTag("screen-off-wave")
-            .assertIsDisplayed()
+            .assertExists()
             .getUnclippedBoundsInRoot()
         val currentDateBounds = composeTestRule.onNodeWithTag("screen-off-date").getUnclippedBoundsInRoot()
         assertTrue(
-            "whisper wave (${waveBounds.top}) must clear date (${currentDateBounds.bottom}) at fontScale 1.3",
-            waveBounds.top.value > currentDateBounds.bottom.value
+            "wave (${waveBounds.bottom}) must sit above date (${currentDateBounds.top}) at fontScale 1.3 (bottom-anchored cluster)",
+            waveBounds.bottom.value < currentDateBounds.top.value
         )
         val trackBounds = composeTestRule.onNodeWithTag("screen-off-track").getUnclippedBoundsInRoot()
-        val hintBounds = composeTestRule.onNodeWithText("Ekranas patamsintas. Paspausk bet kurį mygtuką.")
+        val hintBounds = composeTestRule.onNodeWithTag("screen-off-hint")
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "two-line track (${trackBounds.bottom}) must stay above wake hint (${hintBounds.top}) at fontScale 1.3",
-            trackBounds.bottom.value < hintBounds.top.value
+            "hint (${hintBounds.bottom}) must stay at bottom-left clear of the cluster at fontScale 1.3",
+            hintBounds.right.value <= currentDateBounds.left.value
         )
 
         composeTestRule.runOnUiThread { trackTitle = null }

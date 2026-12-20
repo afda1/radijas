@@ -30,3 +30,28 @@ object TrackTitleState {
         _title.value = null
     }
 }
+
+/**
+ * Silence at/above which the UI reports NO_CONNECTION (see `PlayerStatus.kt`).
+ * Kept here (not imported from ui) so the service — which cannot depend on Compose UI
+ * state without a cycle — shares the same threshold.
+ */
+internal const val NO_CONNECTION_THRESHOLD_MS = 30_000L
+
+/**
+ * Task 5 clear rule (pure, unit-tested): keep the current title during brief
+ * RECONNECTING hiccups (buffering/idle silence below the threshold); clear it on
+ * [androidx.media3.common.Player.STATE_ENDED] (server dropped the stream) or once
+ * silence reaches the NO_CONNECTION threshold. Explicit stop/switch clears are
+ * handled by callers via [TrackTitleState.clear].
+ */
+internal fun shouldClearTrackTitle(playbackState: Int, silentForMs: Long): Boolean =
+    playbackState == androidx.media3.common.Player.STATE_ENDED ||
+        silentForMs >= NO_CONNECTION_THRESHOLD_MS
+
+/** Task 5 guard for `RadijasPlaybackService.restartStream()`. */
+internal fun shouldRestartStream(playWhenReady: Boolean): Boolean = playWhenReady
+
+/** Returns true if [newTitle] differs from what is currently shown (notification dedup). */
+internal fun isTrackTitleChange(newTitle: String?, shownTitle: String?): Boolean =
+    newTitle != shownTitle

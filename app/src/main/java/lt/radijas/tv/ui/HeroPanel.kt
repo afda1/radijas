@@ -1,14 +1,15 @@
 package lt.radijas.tv.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -88,6 +91,7 @@ fun HeroPanel(
     trackTitle: String? = null,
     onScreenOff: () -> Unit = {},
     onNavigateDown: () -> Unit = {},
+    screenOffFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
     nowMs: () -> Long = System::currentTimeMillis
 ) {
@@ -124,19 +128,21 @@ fun HeroPanel(
                 color = colors.onSurface.copy(alpha = 0.09f),
                 shape = MaterialTheme.shapes.extraLarge
             )
-            .padding(horizontal = 44.dp, vertical = 18.dp)
+            .padding(horizontal = 44.dp, vertical = 20.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Balance the dead band: a smaller weight above the info row, larger below it,
+            // so the text block sits in the upper-middle instead of pinned to the top.
+            Spacer(Modifier.weight(0.15f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     StationName(station.name)
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
                     TrackTitleLine(trackTitle)
                     Spacer(Modifier.height(8.dp))
                     StatusLine(status, equalizerColor = animatedPrimary)
@@ -144,7 +150,8 @@ fun HeroPanel(
                 Spacer(Modifier.width(24.dp))
                 HeroClock(nowMs = nowMs)
             }
-            ScreenOffControl(onScreenOff, onNavigateDown)
+            Spacer(Modifier.weight(1f))
+            ScreenOffControl(onScreenOff, onNavigateDown, screenOffFocusRequester)
         }
     }
 }
@@ -196,7 +203,7 @@ private fun heroGlowBackground(tint: Color, surface: Color): Modifier = Modifier
  * high-contrast primary fill when focused.
  */
 @Composable
-private fun ScreenOffControl(onClick: () -> Unit, onNavigateDown: () -> Unit) {
+private fun ScreenOffControl(onClick: () -> Unit, onNavigateDown: () -> Unit, focusRequester: FocusRequester? = null) {
     val colors = MaterialTheme.colorScheme
     val actionLabel = stringResource(R.string.screen_off_action)
     var isFocused by remember { mutableStateOf(false) }
@@ -206,6 +213,7 @@ private fun ScreenOffControl(onClick: () -> Unit, onNavigateDown: () -> Unit) {
             .heightIn(min = 44.dp)
             .testTag("screen-off-button")
             .onFocusChanged { isFocused = it.isFocused }
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .focusable()
             .semantics(mergeDescendants = true) {
                 role = Role.Button
@@ -241,7 +249,7 @@ private fun ScreenOffControl(onClick: () -> Unit, onNavigateDown: () -> Unit) {
             )
             .border(
                 width = 1.dp,
-                color = if (isFocused) Color.Transparent else colors.onSurface.copy(alpha = 0.10f),
+                color = if (isFocused) Color.Transparent else colors.onSurface.copy(alpha = 0.18f),
                 shape = CircleShape
             ),
         verticalAlignment = Alignment.CenterVertically
@@ -319,7 +327,6 @@ private fun StationName(name: String) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TrackTitleLine(trackTitle: String?) {
     // A fixed-height block that is composed in both cases: the empty state reserves the
@@ -333,19 +340,6 @@ private fun TrackTitleLine(trackTitle: String?) {
         val fontScale = LocalDensity.current.fontScale
         val availableWidth = constraints.maxWidth
         val title = trackTitle.orEmpty()
-        val titleAlpha = remember { Animatable(1f) }
-        var previousTitle by remember { mutableStateOf(title) }
-        LaunchedEffect(title) {
-            if (title != previousTitle) {
-                previousTitle = title
-                if (title.isNotEmpty()) {
-                    titleAlpha.snapTo(0.15f)
-                    titleAlpha.animateTo(1f, tween(durationMillis = 200))
-                } else {
-                    titleAlpha.snapTo(1f)
-                }
-            }
-        }
         val textWidth = remember(title, style, availableWidth, fontScale) {
             measurer.measure(
                 text = AnnotatedString(title),
@@ -377,23 +371,18 @@ private fun TrackTitleLine(trackTitle: String?) {
                 }
             } else Modifier
         Box(modifier = fade) {
-            key(trackTitle) {
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+                label = "hero-track",
+            ) { slot ->
                 Text(
-                    text = title,
-                    modifier = Modifier
-                        .graphicsLayer { alpha = titleAlpha.value }
-                        .testTag("hero-track-title")
-                        .basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            initialDelayMillis = 2_000,
-                            repeatDelayMillis = 2_000,
-                            spacing = MarqueeSpacing(48.dp),
-                            velocity = 25.dp
-                        ),
+                    text = slot,
+                    modifier = Modifier.fillMaxWidth().testTag("hero-track-title"),
                     style = style,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f),
                     maxLines = 1,
-                    softWrap = false
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -405,23 +394,39 @@ private fun StatusLine(
     status: PlayerStatus,
     equalizerColor: Color = MaterialTheme.colorScheme.primary
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // Keep instructions readable when playback is not active.
-            if (status != PlayerStatus.PLAYING) Text(
-                text = stringResource(status.textRes()),
-                modifier = Modifier
-                    .testTag("hero-status")
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (status == PlayerStatus.PLAYING) HeroAudioWave(active = true, color = equalizerColor)
+    val colors = MaterialTheme.colorScheme
+    AnimatedContent(
+        targetState = status,
+        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+        label = "hero-status",
+    ) { current ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Start
+        ) {
+            if (current == PlayerStatus.PLAYING) {
+                HeroAudioWave(active = true, color = equalizerColor)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.status_playing),
+                    modifier = Modifier.testTag("hero-status-playing"),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurface.copy(alpha = 0.74f),
+                    maxLines = 1,
+                )
+            } else {
+                Text(
+                    text = stringResource(current.textRes()),
+                    modifier = Modifier
+                        .testTag("hero-status")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (current == PlayerStatus.NO_CONNECTION) colors.error
+                    else colors.onSurface.copy(alpha = 0.84f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

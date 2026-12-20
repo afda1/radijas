@@ -2,6 +2,7 @@ package lt.radijas.tv
 
 import kotlinx.coroutines.runBlocking
 import lt.radijas.tv.player.PowerMetadataClient
+import lt.radijas.tv.player.PowerTitleRetryPolicy
 import lt.radijas.tv.player.parsePowerTrack
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,5 +30,33 @@ class PowerMetadataTest {
     @Test fun `metadata client does not query other stations`() = runBlocking {
         assertNull(PowerMetadataClient().powerTitle("lietus"))
         assertNull(PowerMetadataClient().powerTitle("ehr"))
+        assertEquals(PowerMetadataClient.FetchResult.EmptyOrStale, PowerMetadataClient().fetchPowerTitle("lietus"))
+    }
+
+    @Test fun `fetch result retains title for two network errors then clears`() {
+        val policy = PowerTitleRetryPolicy()
+        val previous = "A - B"
+        assertEquals(previous, policy.apply(PowerMetadataClient.FetchResult.NetworkError, previous))
+        assertEquals(previous, policy.apply(PowerMetadataClient.FetchResult.NetworkError, previous))
+        assertNull(policy.apply(PowerMetadataClient.FetchResult.NetworkError, previous))
+    }
+
+    @Test fun `fetch result clears immediately on empty or stale`() {
+        val policy = PowerTitleRetryPolicy()
+        assertNull(policy.apply(PowerMetadataClient.FetchResult.EmptyOrStale, "A - B"))
+    }
+
+    @Test fun `fetch result track resets error count and dedups notification`() {
+        val policy = PowerTitleRetryPolicy()
+        assertEquals("A - B", policy.apply(PowerMetadataClient.FetchResult.NetworkError, "A - B"))
+        val track = PowerMetadataClient.FetchResult.Track("C - D")
+        assertEquals("C - D", policy.apply(track, "A - B"))
+        // Counter reset: one more network error retains the new title.
+        assertEquals("C - D", policy.apply(PowerMetadataClient.FetchResult.NetworkError, "C - D"))
+        // Dedup: same title as currently shown must not report a change.
+        assertFalse(policy.isChange("C - D", "C - D"))
+        assertTrue(policy.isChange("E - F", "C - D"))
+        assertTrue(policy.isChange(null, "C - D"))
+        assertFalse(policy.isChange(null, null))
     }
 }

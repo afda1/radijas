@@ -1,8 +1,6 @@
 package lt.radijas.tv.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -11,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,7 +29,12 @@ import kotlinx.coroutines.delay
 import lt.radijas.tv.player.AudioLevelState
 
 private const val WAVE_STEPS = 48
-private const val FRESH_TIMEOUT_MS = 350L
+private const val FRESH_TIMEOUT_MS = 400L
+
+private fun stepAsymmetric(current: Float, target: Float, attack: Float, release: Float): Float {
+    val alpha = if (target > current) attack else release
+    return (current + (target - current) * alpha).coerceIn(0f, 1f)
+}
 
 private fun buildWavePath(
     linePath: Path,
@@ -86,8 +90,8 @@ private fun buildWavePath(
 }
 
 /**
- * Google Nest-inspired three-layer fluid audio ribbon driven by real 256-point PCM FFT bands
- * (bass, mid, treble) while staying calm when silent or paused.
+ * Google Nest-inspired three-layer fluid audio ribbon driven by hardware-synchronized 512-point
+ * PCM FFT bands (bass, mid, treble) with adaptive beat dynamics.
  */
 @Composable
 internal fun HeroAudioWave(
@@ -96,6 +100,7 @@ internal fun HeroAudioWave(
     modifier: Modifier = Modifier
 ) {
     val sample by AudioLevelState.levels.collectAsStateWithLifecycle()
+    val latestSample by rememberUpdatedState(sample)
     var fresh by remember { mutableStateOf(false) }
     LaunchedEffect(sample, active) {
         val age = SystemClock.elapsedRealtime() - sample.updatedAt
@@ -107,15 +112,26 @@ internal fun HeroAudioWave(
         }
     }
 
-    val smoothBass by animateFloatAsState(if (fresh && active) sample.bass else 0f, tween(110), label = "wave-bass")
-    val smoothMid by animateFloatAsState(if (fresh && active) sample.mid else 0f, tween(110), label = "wave-mid")
-    val smoothTreble by animateFloatAsState(if (fresh && active) sample.treble else 0f, tween(110), label = "wave-treble")
-
+    var displayBass by remember { mutableFloatStateOf(0f) }
+    var displayMid by remember { mutableFloatStateOf(0f) }
+    var displayTreble by remember { mutableFloatStateOf(0f) }
     var phase by remember { mutableFloatStateOf(0.7f) }
+
     LaunchedEffect(active, fresh) {
+        if (!active || !fresh) {
+            displayBass = 0f
+            displayMid = 0f
+            displayTreble = 0f
+            return@LaunchedEffect
+        }
         while (active && fresh) {
-            delay(33L)
-            phase = (phase + 0.14f) % (2f * PI.toFloat() * 12f)
+            val s = latestSample
+            displayBass = stepAsymmetric(displayBass, s.bass, attack = 0.55f, release = 0.18f)
+            displayMid = stepAsymmetric(displayMid, s.mid, attack = 0.55f, release = 0.18f)
+            displayTreble = stepAsymmetric(displayTreble, s.treble, attack = 0.55f, release = 0.18f)
+            val energy = displayBass * 0.50f + displayMid * 0.35f + displayTreble * 0.15f
+            phase = (phase + 0.03f + 0.17f * energy) % (2f * PI.toFloat() * 12f)
+            delay(20L)
         }
     }
 
@@ -124,11 +140,11 @@ internal fun HeroAudioWave(
 
     Canvas(
         modifier = modifier
-            .size(width = 200.dp, height = 28.dp)
+            .size(width = 160.dp, height = 28.dp)
             .alpha(if (active) 1f else 0f)
             .testTag("hero-equalizer")
     ) {
-        val maxAmp = size.height * 0.44f
+        val maxAmp = size.height * 0.46f
 
         buildWavePath(
             linePath = strokePath,
@@ -137,7 +153,7 @@ internal fun HeroAudioWave(
             height = size.height,
             cycles = 1.5f,
             phase = phase * 0.85f,
-            amplitude = maxAmp * (0.12f + 0.88f * smoothBass),
+            amplitude = maxAmp * (0.04f + 0.96f * displayBass),
             envelopePower = 1.6
         )
         drawPath(
@@ -159,7 +175,7 @@ internal fun HeroAudioWave(
             height = size.height,
             cycles = 2.4f,
             phase = -phase * 1.15f + 1.9f,
-            amplitude = maxAmp * (0.09f + 0.78f * smoothMid),
+            amplitude = maxAmp * (0.03f + 0.85f * displayMid),
             envelopePower = 1.6
         )
         drawPath(
@@ -181,7 +197,7 @@ internal fun HeroAudioWave(
             height = size.height,
             cycles = 3.5f,
             phase = phase * 1.55f + 3.6f,
-            amplitude = maxAmp * (0.06f + 0.62f * smoothTreble),
+            amplitude = maxAmp * (0.02f + 0.72f * displayTreble),
             envelopePower = 1.6
         )
         drawPath(
@@ -193,8 +209,8 @@ internal fun HeroAudioWave(
 }
 
 /**
- * Ultra-quiet night whisper thread for [ScreenOffOverlay], gently breathing with overall audio
- * energy without drawing peripheral attention in a dark room.
+ * Quiet night whisper thread for [ScreenOffOverlay], breathing in sync with musical dynamics
+ * while staying dim enough not to distract in a dark room.
  */
 @Composable
 internal fun AmbientAudioWave(
@@ -202,6 +218,7 @@ internal fun AmbientAudioWave(
     modifier: Modifier = Modifier
 ) {
     val sample by AudioLevelState.levels.collectAsStateWithLifecycle()
+    val latestSample by rememberUpdatedState(sample)
     var fresh by remember { mutableStateOf(false) }
     LaunchedEffect(sample) {
         val age = SystemClock.elapsedRealtime() - sample.updatedAt
@@ -213,25 +230,31 @@ internal fun AmbientAudioWave(
         }
     }
 
-    val targetEnergy = if (fresh) {
-        (sample.bass * 0.55f + sample.mid * 0.35f + sample.treble * 0.10f).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val smoothEnergy by animateFloatAsState(targetEnergy, tween(260), label = "ambient-energy")
-
+    var displayEnergy by remember { mutableFloatStateOf(0f) }
     var phase by remember { mutableFloatStateOf(0.5f) }
+
     LaunchedEffect(fresh) {
-        while (fresh) {
+        while (true) {
+            val s = latestSample
+            val targetEnergy = if (fresh && s.updatedAt > 0L) {
+                (s.bass * 0.60f + s.mid * 0.30f + s.treble * 0.10f).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            displayEnergy = stepAsymmetric(displayEnergy, targetEnergy, attack = 0.35f, release = 0.11f)
+            phase = (phase + 0.02f + 0.09f * displayEnergy) % (2f * PI.toFloat() * 12f)
             delay(40L)
-            phase = (phase + 0.08f) % (2f * PI.toFloat() * 12f)
+            if (!fresh && displayEnergy < 0.001f) {
+                displayEnergy = 0f
+                break
+            }
         }
     }
 
     val wavePath = remember { Path() }
     Canvas(
         modifier = modifier
-            .size(width = 160.dp, height = 14.dp)
+            .size(width = 160.dp, height = 18.dp)
             .testTag("screen-off-wave")
     ) {
         buildWavePath(
@@ -241,15 +264,16 @@ internal fun AmbientAudioWave(
             height = size.height,
             cycles = 1.8f,
             phase = phase,
-            amplitude = (size.height * 0.44f) * (0.10f + 0.90f * smoothEnergy),
+            amplitude = (size.height * 0.46f) * (0.04f + 0.96f * displayEnergy),
             envelopePower = 1.8
         )
+        val alpha = if (fresh) 0.15f + 0.23f * displayEnergy else 0.14f
         drawPath(
             path = wavePath,
             brush = Brush.horizontalGradient(
                 listOf(
                     Color.Transparent,
-                    color.copy(alpha = if (fresh) 0.24f else 0.14f),
+                    color.copy(alpha = alpha),
                     Color.Transparent
                 )
             ),

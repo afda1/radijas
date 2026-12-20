@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -36,6 +37,7 @@ fun NowPlayingScreen(
     nowMs: () -> Long = System::currentTimeMillis
 ) {
     val shelfFocus = remember { ShelfFocusState() }
+    val screenOffFocusRequester = remember { FocusRequester() }
     val pageBg = MaterialTheme.colorScheme.background
     val backdropTint by animateColorAsState(
         targetValue = MaterialTheme.colorScheme.primaryContainer,
@@ -51,8 +53,8 @@ fun NowPlayingScreen(
                 val radiusY = 0.56f * size.height
                 val wash = Brush.radialGradient(
                     colors = listOf(
-                        backdropTint.copy(alpha = 0.26f),
-                        backdropTint.copy(alpha = 0.10f),
+                        backdropTint.copy(alpha = 0.14f),
+                        backdropTint.copy(alpha = 0.05f),
                         Color.Transparent
                     ),
                     center = center,
@@ -74,18 +76,20 @@ fun NowPlayingScreen(
             trackTitle = uiState.trackTitle,
             onScreenOff = onScreenOff,
             onNavigateDown = shelfFocus::focusLastFocusedStation,
+            screenOffFocusRequester = screenOffFocusRequester,
             modifier = Modifier
                 .padding(horizontal = 48.dp)
                 .weight(1f)
                 .fillMaxWidth(),
             nowMs = nowMs
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         StationShelf(
             stations = stations,
             playingId = uiState.station.id,
             onSelect = onSelect,
             focusState = shelfFocus,
+            screenOffFocusRequester = screenOffFocusRequester,
             modifier = Modifier.fillMaxWidth()
         )
     }

@@ -8,8 +8,8 @@
     <string name="status_connecting">Jungiamasi…</string>
     <string name="status_playing">Gyvai</string>
     <string name="status_reconnecting">Bandau vėl…</string>
-    <string name="status_no_connection">Nepavyksta prisijungti. Paspausk OK.</string>
-    <string name="status_paused">Pristabdyta. Paspausk OK.</string>
+    <string name="status_no_connection">Nepavyksta prisijungti. Paspausk OK</string>
+    <string name="status_paused">Pristabdyta. Paspausk OK</string>
 
     <!-- Media notification. The only control is stopping playback; there is no pause anywhere. -->
     <string name="notification_channel_name">Grojimas</string>
@@ -22,6 +22,6 @@
 
     <!-- Screen-off control: a black frame that keeps the audio playing. -->
     <string name="screen_off_button">Patamsinti ekraną</string>
-    <string name="screen_off_hint">Ekranas patamsintas. Paspausk bet kurį mygtuką.</string>
+    <string name="screen_off_hint">Ekranas patamsintas. Paspausk bet kurį mygtuką</string>
     <string name="screen_off_action">Patamsinti ekraną</string>
 </resources>
