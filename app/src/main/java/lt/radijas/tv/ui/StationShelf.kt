@@ -127,18 +127,19 @@ fun StationShelf(
         hasRevealed = true
     }
 
-    // Focus-to-tune: settle 180ms on a tile, then tune. OK still selects immediately
-    // via Surface onClick; debounceJob cancels when focus moves again.
+    // Focus-to-tune: settle 350ms before pre-warming and 1000ms before switching so fast
+    // browsing across the carousel causes zero lag. OK still tunes immediately via onClick.
     var debounceJob by remember { mutableStateOf<Job?>(null) }
     val onTileFocused: (RadioStation) -> Unit = remember(focusToTune, onFocusedStation, onSelect, playingId, onPrewarm) {
         { station ->
             lastFocusedId = station.id
             onFocusedStation(station)
-            onPrewarm(station)
             debounceJob?.cancel()
             if (focusToTune && station.id != playingId) {
                 debounceJob = scope.launch {
-                    delay(FOCUS_TUNE_DEBOUNCE_MS)
+                    delay(FOCUS_PREWARM_DEBOUNCE_MS)
+                    onPrewarm(station)
+                    delay((FOCUS_TUNE_DEBOUNCE_MS - FOCUS_PREWARM_DEBOUNCE_MS).coerceAtLeast(0L))
                     onSelect(station)
                 }
             }
@@ -150,14 +151,28 @@ fun StationShelf(
             debounceJob = null
         }
     }
-    // Cancel pending tune when dial melts away; restore focus when it reappears
-    // to the PLAYING station (never stale lastFocused) — unless focus is on the
-    // screen-off pill, where stealing it back would eat the OK KeyUp after idle.
+    // Cancel pending tune on screen-off; when waking from screen-off (focusToTune false -> true),
+    // wait one frame for parent canFocus=true to commit and restore focus squarely onto playingId
+    // so Compose never jumps focus onto another tile.
     var previousVisible by remember { mutableStateOf(visible) }
+    var previousFocusToTune by remember { mutableStateOf(focusToTune) }
     LaunchedEffect(focusToTune) {
+        val wasFocusToTune = previousFocusToTune
+        previousFocusToTune = focusToTune
         if (!focusToTune) {
             debounceJob?.cancel()
             debounceJob = null
+        } else if (!wasFocusToTune) {
+            val targetId = playingId ?: lastFocusedId
+            val idx = targetId?.let { id -> stations.indexOfFirst { it.id == id } } ?: -1
+            if (targetId != null && idx >= 0) {
+                lastFocusedId = targetId
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
+                    listState.scrollToItem(idx)
+                }
+                withFrameNanos { }
+                try { focusRequesters[targetId]?.requestFocus() } catch (e: IllegalStateException) { }
+            }
         }
     }
     LaunchedEffect(visible, isScreenOffControlFocused) {

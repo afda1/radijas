@@ -12,8 +12,11 @@ internal const val CHANNEL_BANNER_MS = 2_500L
 /** How long the bottom dial strip stays visible after the last interaction. */
 internal const val DIAL_IDLE_MS = 4_500L
 
-/** Focus must settle this long before focus-to-tune switches the station. */
-internal const val FOCUS_TUNE_DEBOUNCE_MS = 180L
+/** Focus must settle this long before standby pre-warms the hovered station (avoids scroll lag). */
+internal const val FOCUS_PREWARM_DEBOUNCE_MS = 350L
+
+/** Focus must settle this long before focus-to-tune switches the station (OK still tunes immediately). */
+internal const val FOCUS_TUNE_DEBOUNCE_MS = 1_000L
 
 /** Pure state for the 1-deep previous-station history (BACK returns once, then exits). */
 internal class PreviousStationHistory {
