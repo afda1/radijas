@@ -68,7 +68,8 @@ fun StationShelf(
     focusState: ShelfFocusState? = null,
     screenOffFocusRequester: FocusRequester? = null,
     visible: Boolean = true,
-    focusToTune: Boolean = true,
+    focusToTune: Boolean = false,
+    screenOff: Boolean = false,
     onFocusedStation: (RadioStation) -> Unit = {},
     onPrewarm: (RadioStation) -> Unit = {},
     isScreenOffControlFocused: Boolean = false,
@@ -151,18 +152,18 @@ fun StationShelf(
             debounceJob = null
         }
     }
-    // Cancel pending tune on screen-off; when waking from screen-off (focusToTune false -> true),
+    // Cancel pending tune on screen-off; when waking from screen-off (screenOff true -> false),
     // wait one frame for parent canFocus=true to commit and restore focus squarely onto playingId
     // so Compose never jumps focus onto another tile.
     var previousVisible by remember { mutableStateOf(visible) }
-    var previousFocusToTune by remember { mutableStateOf(focusToTune) }
-    LaunchedEffect(focusToTune) {
-        val wasFocusToTune = previousFocusToTune
-        previousFocusToTune = focusToTune
-        if (!focusToTune) {
+    var previousScreenOff by remember { mutableStateOf(screenOff) }
+    LaunchedEffect(screenOff) {
+        val wasScreenOff = previousScreenOff
+        previousScreenOff = screenOff
+        if (screenOff) {
             debounceJob?.cancel()
             debounceJob = null
-        } else if (!wasFocusToTune) {
+        } else if (wasScreenOff) {
             val targetId = playingId ?: lastFocusedId
             val idx = targetId?.let { id -> stations.indexOfFirst { it.id == id } } ?: -1
             if (targetId != null && idx >= 0) {

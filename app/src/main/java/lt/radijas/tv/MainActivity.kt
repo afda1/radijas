@@ -189,7 +189,8 @@ class MainActivity : ComponentActivity() {
                                 onScreenOff = { screenOff = true },
                                 onDialFocused = {},
                                 onPrewarm = { station -> if (!screenOff) playerManager.prewarm(station) },
-                                focusToTune = !screenOff
+                                focusToTune = false,
+                                screenOff = screenOff
                             )
                         }
                     }
