@@ -41,8 +41,8 @@ class ScreenOffPolicyTest {
     }
 
     @Test
-    fun `auto screen off timeout is three minutes`() {
-        assertEquals(3 * 60_000L, AUTO_SCREEN_OFF_MS)
+    fun `auto screen off timeout is five minutes`() {
+        assertEquals(5 * 60_000L, AUTO_SCREEN_OFF_MS)
     }
 
     @Test

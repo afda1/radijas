@@ -4,7 +4,7 @@ import android.view.KeyEvent
 import lt.radijas.tv.ui.PlayerStatus
 
 /** Idle time while playing before the screen dims automatically into the ambient clock mode. */
-internal const val AUTO_SCREEN_OFF_MS = 3 * 60_000L
+internal const val AUTO_SCREEN_OFF_MS = 5 * 60_000L
 
 /**
  * Whether the inactivity timer should count toward automatic screen dimming.
