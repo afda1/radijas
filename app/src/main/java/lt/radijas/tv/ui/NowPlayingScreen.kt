@@ -38,6 +38,7 @@ fun NowPlayingScreen(
     onScreenOff: () -> Unit = {},
     onDialFocused: (RadioStation) -> Unit = {},
     onPrewarm: (RadioStation) -> Unit = {},
+    focusToTune: Boolean = true,
     nowMs: () -> Long = System::currentTimeMillis
 ) {
     val shelfFocus = remember { ShelfFocusState() }
@@ -102,6 +103,7 @@ fun NowPlayingScreen(
                 focusState = shelfFocus,
                 screenOffFocusRequester = screenOffFocusRequester,
                 visible = dialVisible,
+                focusToTune = focusToTune,
                 onFocusedStation = onDialFocused,
                 onPrewarm = onPrewarm,
                 isScreenOffControlFocused = isScreenOffControlFocused,

@@ -154,6 +154,12 @@ fun StationShelf(
     // to the PLAYING station (never stale lastFocused) — unless focus is on the
     // screen-off pill, where stealing it back would eat the OK KeyUp after idle.
     var previousVisible by remember { mutableStateOf(visible) }
+    LaunchedEffect(focusToTune) {
+        if (!focusToTune) {
+            debounceJob?.cancel()
+            debounceJob = null
+        }
+    }
     LaunchedEffect(visible, isScreenOffControlFocused) {
         val wasVisible = previousVisible
         previousVisible = visible

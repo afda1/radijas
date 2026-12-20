@@ -181,14 +181,15 @@ class MainActivity : ComponentActivity() {
                                     station = selectedStation,
                                     status = status,
                                     trackTitle = trackTitle,
-                                    dialVisible = dialVisible,
+                                    dialVisible = true,
                                     channelBanner = channelBanner
                                 ),
                                 stations = repository.stations,
-                                onSelect = onSelect,
+                                onSelect = { station -> if (!screenOff) onSelect(station) },
                                 onScreenOff = { screenOff = true },
-                                onDialFocused = { pokeDial() },
-                                onPrewarm = { station -> playerManager.prewarm(station) }
+                                onDialFocused = {},
+                                onPrewarm = { station -> if (!screenOff) playerManager.prewarm(station) },
+                                focusToTune = !screenOff
                             )
                         }
                     }
@@ -412,9 +413,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pokeDial() {
+        // Carousel stays permanently visible so TV navigation never hides controls.
         dialVisible = true
         dialHandler.removeCallbacks(dialRunnable)
-        dialHandler.postDelayed(dialRunnable, lt.radijas.tv.ui.DIAL_IDLE_MS)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

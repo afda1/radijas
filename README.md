@@ -29,7 +29,7 @@ Pirmiausia savo tėvams, kad galėtų įsijungti radiją televizoriuje nesukdami
 - Perjungiant stotis garsas švelniai susilieja vietoj staigaus nukirtimo, o stočių garsumas suvienodintas, kad tyli stotis staiga nepereitų į per garsią.
 - Paspaudus Home radijas toliau groja fone, valdomas per Google TV kortelę, pranešimą (ankstesnė, kita, stabdyti) arba balso paiešką. Grįžus į programėlę grojimas tęsiasi be pertrūkio.
 - Nutrūkus internetui automatiškai bando prisijungti iš naujo.
-- Ekrane matosi dabartinė daina, gyva garso banga, laikas ir pilna lietuviška data. Po kelių sekundžių ramybės stočių juosta pasislepia, kad liktų tik šviesa ir kūrinys.
+- Ekrane matosi dabartinė daina, gyva garso banga, laikas, pilna lietuviška data ir visada matoma stočių juosta.
 - Užtemdytas ekranas: viršutinė dalis lieka visiškai juoda, apačioje kairėje rodoma stotis ir daina, o dešinėje laikrodis su pilna data ir vos juntamu pagal bosą kvėpuojančiu kampo švytėjimu. Tekstai kas minutę šiek tiek pasislenka OLED apsaugai. Garso mygtukai ir `CH+` / `CH-` veikia neatjungiant tamsaus režimo, o kiti mygtukai grąžina vaizdą. Tai juodas vaizdas, ne fizinis ekrano išjungimas.
 - Jokių paskyrų, reklamų ar analitikos. Radijo stočių ir metaduomenų serveriai mato įrenginio IP adresą.
 
