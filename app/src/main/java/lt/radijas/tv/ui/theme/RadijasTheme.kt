@@ -96,8 +96,8 @@ internal val RadijasDateTextStyle = TextStyle(
 internal object RadijasNightTypography {
     val clock = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
-        fontSize = 54.sp,
-        lineHeight = 58.sp,
+        fontSize = 64.sp,
+        lineHeight = 68.sp,
         fontWeight = FontWeight.Light,
         letterSpacing = (-1.5).sp,
         fontFeatureSettings = "tnum",
@@ -105,8 +105,8 @@ internal object RadijasNightTypography {
     )
     val track = TextStyle(
         fontFamily = PlusJakartaSansFontFamily,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Normal,
     )
 }

@@ -13,5 +13,9 @@ import lt.radijas.tv.data.model.RadioStation
 data class NowPlayingUiState(
     val station: RadioStation,
     val status: PlayerStatus,
-    val trackTitle: String? = null
+    val trackTitle: String? = null,
+    /** Transient dial strip visibility (false = pure light field, shelf melted away). */
+    val dialVisible: Boolean = true,
+    /** Transient channel banner text like "6 · Lietus", null when hidden. */
+    val channelBanner: String? = null
 )

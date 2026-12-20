@@ -22,9 +22,10 @@ class NowPlayingScreenTest {
     @get:Rule val compose = createComposeRule()
     private val station = RadioRepository(ApplicationProvider.getApplicationContext<Context>()).stations.first()
 
-    @Test fun `hero omits duplicate station logo and shows clock and date instead`() {
+    @Test fun `hero shows station logo and single-line clock`() {
         compose.setContent { HeroPanel(station, PlayerStatus.PLAYING, modifier = Modifier.requiredSize(864.dp, 260.dp)) }
         compose.onNodeWithTag("hero-station-logo").assertDoesNotExist()
+            compose.onNodeWithTag("hero-channel-badge").assertDoesNotExist()
         compose.onNodeWithTag("hero-album-art").assertDoesNotExist()
         compose.onNodeWithTag("hero-clock").assertExists()
         compose.onNodeWithTag("hero-date").assertExists()
@@ -43,6 +44,7 @@ class NowPlayingScreenTest {
         PlayerStatus.entries.forEachIndexed { index, candidate ->
             compose.runOnIdle { title.value = "Taylor Swift - Shake It Off"; status.value = candidate }
             compose.onNodeWithTag("hero-station-logo").assertDoesNotExist()
+            compose.onNodeWithTag("hero-channel-badge").assertDoesNotExist()
             compose.onNodeWithTag("hero-album-art").assertDoesNotExist()
             val bounds = compose.onNodeWithTag("hero-clock-container").getUnclippedBoundsInRoot()
             if (index == 0) {

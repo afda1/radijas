@@ -7,6 +7,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import kotlin.math.min
+import lt.radijas.tv.player.AudioLevelState
+import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,10 +76,9 @@ internal fun screenOffPixelShiftDp(epochMs: Long): Pair<Int, Int> {
 
 /**
  * The black frame that stands in for "screen off". Any remote key brings the UI back; see
- * `MainActivity.dispatchKeyEvent`. A brief wake hint appears bottom-left for a couple of
- * seconds, while a quiet bottom-right corner cluster (wave, station, track, dim clock and
- * date) stays on black and drifts gently every minute for OLED protection. Bottom-anchoring
- * keeps the clock still when station/track lines appear or disappear above it.
+ * `MainActivity.dispatchKeyEvent`. A brief wake hint appears top-center, while station/track
+ * sit bottom-left and clock/date bottom-right on black (top ~80% pure OLED black), both
+ * corners drifting gently every minute with the same 600ms OLED pixel-shift.
  */
 @Composable
 fun ScreenOffOverlay(
@@ -103,56 +114,52 @@ fun ScreenOffOverlay(
             .padding(horizontal = 48.dp, vertical = 27.dp)
             .testTag("screen-off-overlay")
     ) {
+        ScreenOffCornerGlow(color = colors.primary)
+        // Bottom-left: station + track (2 lines max), clear of the clock corner.
         Column(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(Alignment.BottomStart)
                 .offset(x = animShiftX, y = animShiftY)
-                .widthIn(max = 560.dp),
-            horizontalAlignment = Alignment.End
+                .widthIn(max = 460.dp),
+            horizontalAlignment = Alignment.Start
         ) {
-            AmbientAudioWave(color = colors.primary)
             if (track != null && station != null) {
-                Spacer(Modifier.height(12.dp))
                 Text(
                     text = station,
                     modifier = Modifier.testTag("screen-off-station"),
                     style = RadijasTypography.labelLarge,
                     color = colors.primary.copy(alpha = 0.38f),
-                    textAlign = TextAlign.End,
+                    textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(6.dp))
             }
             if (trackSlot != null) {
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(colors.primary.copy(alpha = 0.34f), CircleShape)
-                            .testTag("screen-off-playing-dot")
+                AnimatedContent(
+                    targetState = trackSlot,
+                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+                    label = "screen-off-track",
+                ) { slot ->
+                    Text(
+                        text = slot,
+                        modifier = Modifier.testTag("screen-off-track"),
+                        style = RadijasNightTypography.track,
+                        color = onSurface.copy(alpha = 0.32f),
+                        textAlign = TextAlign.Start,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    AnimatedContent(
-                        targetState = trackSlot,
-                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
-                        label = "screen-off-track",
-                    ) { slot ->
-                        Text(
-                            text = slot,
-                            modifier = Modifier.testTag("screen-off-track"),
-                            style = RadijasNightTypography.track,
-                            color = onSurface.copy(alpha = 0.34f),
-                            textAlign = TextAlign.End,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+        }
+        // Bottom-right: clock + date (2 lines), backed by the corner glow.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = animShiftX, y = animShiftY),
+            horizontalAlignment = Alignment.End
+        ) {
             Text(
                 text = clockDate.time,
                 modifier = Modifier.testTag("screen-off-clock"),
@@ -166,7 +173,7 @@ fun ScreenOffOverlay(
                 text = clockDate.date,
                 modifier = Modifier.testTag("screen-off-date"),
                 style = RadijasDateTextStyle,
-                color = onSurface.copy(alpha = 0.28f),
+                color = onSurface.copy(alpha = 0.26f),
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -177,13 +184,71 @@ fun ScreenOffOverlay(
                 text = stringResource(R.string.screen_off_hint),
                 style = RadijasTypography.labelLarge,
                 fontFamily = PlusJakartaSansFontFamily,
-                color = onSurface.copy(alpha = 0.45f),
+                color = onSurface.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.TopCenter)
                     .offset(x = animShiftX, y = animShiftY)
-                    .padding(bottom = 4.dp)
+                    .padding(top = 4.dp)
                     .testTag("screen-off-hint"),
             )
         }
     }
+}
+
+
+/**
+ * Whisper-soft bass-breathing corner glow (Option 3): a radial brand wash anchored
+ * bottom-right behind the night cluster, fading to transparent so ~80%+ of the OLED
+ * stays pure black. Bass is collected into an isolated FloatState read only inside
+ * onDrawBehind (0 Hz recomposition); stale samples decay smoothly to base.
+ */
+@Composable
+private fun ScreenOffCornerGlow(color: Color) {
+    val levels by AudioLevelState.levels.collectAsStateWithLifecycle()
+    val bassState = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        // Collect continuously; decay toward 0 when samples go stale.
+        AudioLevelState.levels.collect { sample ->
+            val target = sample.bass.coerceIn(0f, 1f)
+            // Smooth release when stale (no fresh timestamp recently).
+            val now = android.os.SystemClock.elapsedRealtime()
+            val fresh = sample.updatedAt > 0L && now - sample.updatedAt < 400L
+            bassState.floatValue = if (fresh) {
+                bassState.floatValue + (target - bassState.floatValue) * 0.35f
+            } else {
+                bassState.floatValue * 0.90f
+            }
+            delay(40L)
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val center = Offset(size.width * 0.96f, size.height * 0.96f)
+                val radius = min(size.width, size.height) * 0.65f
+                // Cached once per size/color; breathing only scales draw alpha per frame.
+                val glow = Brush.radialGradient(
+                    colors = listOf(
+                        color.copy(alpha = 0.14f),
+                        color.copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius
+                )
+                onDrawBehind {
+                    val bass = bassState.floatValue.coerceIn(0f, 1f)
+                    // Breathing via draw-phase scale of radial falloff (alpha stays cached):
+                    // effective peak = 0.14 * scale^2 approx, whisper range 0.07..0.14.
+                    val breathScale = 0.92f + 0.16f * bass
+                    withTransform({
+                        scale(scaleX = breathScale, scaleY = breathScale, pivot = center)
+                    }) {
+                        drawCircle(brush = glow, radius = radius, center = center)
+                    }
+                }
+            }
+            .testTag("screen-off-corner-glow")
+    )
 }

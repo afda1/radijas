@@ -14,11 +14,18 @@ class StationCatalogTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
-    fun `stations are displayed alphabetically`() {
+    fun `stations are in alphabetical order with sequential channels`() {
+        // T-018: alphabetical by name (pre-2.0 order restored); channelNumber follows it.
+        val stations = RadioRepository(context).stations
         assertEquals(
             listOf("ehr", "goldfm", "lietus", "m1", "plus", "powerhit", "powerhitgold", "rc", "relax", "rock", "zip"),
-            RadioRepository(context).stations.map { it.id }
+            stations.map { it.id }
         )
+        assertEquals(
+            stations.map { it.name }.sortedBy { it.lowercase(java.util.Locale.ROOT) },
+            stations.map { it.name }
+        )
+        assertEquals((1..11).toList(), stations.map { it.channelNumber })
     }
 
     @Test

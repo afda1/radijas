@@ -24,10 +24,11 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Exercises the `MediaSession.Callback.onConnect` implementation the service actually installs
  * ([RestrictedConnectionCallback] wraps the service's library callback): the connection result is
- * what removes play/pause from Assistant, the system media controls and other apps.
+ * what grants play/pause, stop and next/previous to Assistant, the system media controls and
+ * other apps (Radijas 2.0 unlock), while in-stream seeking stays withheld.
  *
  * [SessionCommandPolicyTest] only covers the command set itself, so this test is what fails if the
- * restriction branch disappears from the callback or the package/notification-controller split
+ * unlock branch disappears from the callback or the package/notification-controller split
  * changes.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -64,35 +65,40 @@ class RestrictedConnectionCallbackTest {
     }
 
     @Test
-    fun `another app cannot play pause prepare seek or replace the item`() {
+    fun `another app receives the unlocked transport set`() {
         val commands = connect(controllerInfo("com.google.android.googlequicksearchbox"))
             .availablePlayerCommands
 
-        assertFalse(commands.contains(Player.COMMAND_PLAY_PAUSE))
-        assertFalse(commands.contains(Player.COMMAND_PREPARE))
-        assertFalse(commands.contains(Player.COMMAND_STOP))
+        assertTrue(commands.contains(Player.COMMAND_PLAY_PAUSE))
+        assertTrue(commands.contains(Player.COMMAND_PREPARE))
+        assertTrue(commands.contains(Player.COMMAND_STOP))
+        assertTrue(commands.contains(Player.COMMAND_SET_MEDIA_ITEM))
+        assertTrue(commands.contains(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
+        assertTrue(commands.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+        assertTrue(commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
+        // Still withheld: anything that makes no sense on a live stream.
         assertFalse(commands.contains(Player.COMMAND_SEEK_TO_DEFAULT_POSITION))
         assertFalse(commands.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
-        assertFalse(commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
-        assertFalse(commands.contains(Player.COMMAND_SEEK_TO_NEXT))
         assertFalse(commands.contains(Player.COMMAND_SEEK_BACK))
         assertFalse(commands.contains(Player.COMMAND_SEEK_FORWARD))
-        assertFalse(commands.contains(Player.COMMAND_SET_MEDIA_ITEM))
         assertFalse(commands.contains(Player.COMMAND_CHANGE_MEDIA_ITEMS))
-        // Still enough to describe what is playing.
+        // And enough to describe what is playing.
         assertTrue(commands.contains(Player.COMMAND_GET_CURRENT_MEDIA_ITEM))
         assertTrue(commands.contains(Player.COMMAND_GET_TIMELINE))
         assertTrue(commands.contains(Player.COMMAND_GET_METADATA))
     }
 
     @Test
-    fun `the notification controller is restricted even though it is our own package`() {
+    fun `the notification controller carries the unlocked set into the platform session`() {
         val commands = connect(controllerInfo("lt.radijas.tv", notificationController = true))
             .availablePlayerCommands
 
-        assertFalse(commands.contains(Player.COMMAND_PLAY_PAUSE))
-        assertFalse(commands.contains(Player.COMMAND_PREPARE))
-        assertFalse(commands.contains(Player.COMMAND_SET_MEDIA_ITEM))
+        assertTrue(commands.contains(Player.COMMAND_PLAY_PAUSE))
+        assertTrue(commands.contains(Player.COMMAND_PREPARE))
+        assertTrue(commands.contains(Player.COMMAND_SET_MEDIA_ITEM))
+        assertTrue(commands.contains(Player.COMMAND_SEEK_TO_NEXT))
+        assertTrue(commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
     }
 
     @Test

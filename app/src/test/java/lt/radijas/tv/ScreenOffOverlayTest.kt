@@ -96,13 +96,13 @@ class ScreenOffOverlayTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(clockLayouts) }
         val clockStyle = clockLayouts.single().layoutInput.style
         assertEquals("tnum", clockStyle.fontFeatureSettings)
-        assertEquals(54.sp, clockStyle.fontSize)
+        assertEquals(64.sp, clockStyle.fontSize)
         assertEquals(FontWeight.Light, clockStyle.fontWeight)
         assertTrue(
             "clock color must stay faint (${clockStyle.color})",
             clockStyle.color != Color.Unspecified && clockStyle.color.alpha <= 0.40f
         )
-        composeTestRule.onNodeWithTag("screen-off-playing-dot").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("screen-off-playing-dot").assertDoesNotExist()
 
         val trackLayouts = mutableListOf<TextLayoutResult>()
         composeTestRule.onNodeWithTag("screen-off-track")
@@ -251,7 +251,7 @@ class ScreenOffOverlayTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `faint Lithuanian date is displayed below the clock in the bottom-right cluster`() {
+    fun `faint Lithuanian date is displayed below the clock in the bottom-right corner`() {
         val fixedNowMs = epochMs(2026, Calendar.NOVEMBER, 21, 18, 25)
         composeTestRule.setContent {
             RadijasTheme {
@@ -281,9 +281,7 @@ class ScreenOffOverlayTest {
 
         val clockBounds = composeTestRule.onNodeWithTag("screen-off-clock").getUnclippedBoundsInRoot()
         val dateBounds = dateNode.getUnclippedBoundsInRoot()
-        val waveBounds = composeTestRule.onNodeWithTag("screen-off-wave")
-            .assertExists()
-            .getUnclippedBoundsInRoot()
+        composeTestRule.onNodeWithTag("screen-off-wave").assertDoesNotExist()
         val stationBounds = composeTestRule.onNodeWithTag("screen-off-station")
             .assertExists()
             .getUnclippedBoundsInRoot()
@@ -297,17 +295,14 @@ class ScreenOffOverlayTest {
             clockBounds.bottom.value < dateBounds.top.value
         )
         assertTrue(
-            "wave (${waveBounds.top}) must sit above station (${stationBounds.bottom})",
-            waveBounds.bottom.value < stationBounds.top.value
-        )
-        assertTrue(
             "station (${stationBounds.top}) must sit above track (${trackBounds.bottom})",
             stationBounds.bottom.value < trackBounds.top.value
         )
         assertTrue(
-            "track (${trackBounds.bottom}) must sit above clock (${clockBounds.top})",
-            trackBounds.bottom.value < clockBounds.top.value
+            "track (${trackBounds.right}) must sit left of clock/date corner (${dateBounds.left})",
+            trackBounds.right.value <= dateBounds.left.value
         )
+        composeTestRule.onNodeWithTag("screen-off-corner-glow").assertExists()
         assertEquals(
             "clock and date must right-align in the corner cluster",
             clockBounds.right.value,
@@ -317,8 +312,8 @@ class ScreenOffOverlayTest {
         assertTrue("date left (${dateBounds.left}) out of bounds", dateBounds.left.value >= 0f)
         assertTrue("date right (${dateBounds.right}) exceeds 960.dp", dateBounds.right.value <= 960f)
         assertTrue(
-            "hint (${hintBounds.right}) must sit left of the corner cluster (${dateBounds.left})",
-            hintBounds.right.value <= dateBounds.left.value
+            "hint (${hintBounds.bottom}) must sit at TopCenter clear above both bottom corners (${hintBounds.top})",
+            hintBounds.top.value < clockBounds.top.value && hintBounds.bottom.value < trackBounds.top.value
         )
     }
 
@@ -397,20 +392,18 @@ class ScreenOffOverlayTest {
             0.01f
         )
 
-        val waveBounds = composeTestRule.onNodeWithTag("screen-off-wave")
-            .assertExists()
-            .getUnclippedBoundsInRoot()
+        composeTestRule.onNodeWithTag("screen-off-wave").assertDoesNotExist()
         val currentDateBounds = composeTestRule.onNodeWithTag("screen-off-date").getUnclippedBoundsInRoot()
-        assertTrue(
-            "wave (${waveBounds.bottom}) must sit above date (${currentDateBounds.top}) at fontScale 1.3 (bottom-anchored cluster)",
-            waveBounds.bottom.value < currentDateBounds.top.value
-        )
         val trackBounds = composeTestRule.onNodeWithTag("screen-off-track").getUnclippedBoundsInRoot()
         val hintBounds = composeTestRule.onNodeWithTag("screen-off-hint")
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "hint (${hintBounds.bottom}) must stay at bottom-left clear of the cluster at fontScale 1.3",
-            hintBounds.right.value <= currentDateBounds.left.value
+            "track (${trackBounds.right}) must stay left of date corner at fontScale 1.3",
+            trackBounds.right.value <= currentDateBounds.left.value
+        )
+        assertTrue(
+            "hint (${hintBounds.bottom}) must stay at TopCenter clear at fontScale 1.3",
+            hintBounds.bottom.value < currentDateBounds.top.value
         )
 
         composeTestRule.runOnUiThread { trackTitle = null }
@@ -448,6 +441,6 @@ class ScreenOffOverlayTest {
 
         composeTestRule.runOnUiThread { stationName = "Lietus" }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("screen-off-playing-dot").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("screen-off-playing-dot").assertDoesNotExist()
     }
 }

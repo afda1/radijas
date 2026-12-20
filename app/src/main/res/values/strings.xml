@@ -11,9 +11,11 @@
     <string name="status_no_connection">Nepavyksta prisijungti. Paspausk OK</string>
     <string name="status_paused">Pristabdyta. Paspausk OK</string>
 
-    <!-- Media notification. The only control is stopping playback; there is no pause anywhere. -->
+    <!-- Media notification (Radijas 2.0): previous station, next station, stop. -->
     <string name="notification_channel_name">Grojimas</string>
     <string name="notification_stop">Stabdyti</string>
+    <string name="notification_prev">Ankstesnė stotis</string>
+    <string name="notification_next">Kita stotis</string>
 
     <!-- Station tile accessibility: announced for the tile that is playing, and the label of the
          activate action. The tile's own visible name provides the station name to TalkBack. -->
@@ -24,4 +26,28 @@
     <string name="screen_off_button">Patamsinti ekraną</string>
     <string name="screen_off_hint">Ekranas patamsintas. Paspausk bet kurį mygtuką</string>
     <string name="screen_off_action">Patamsinti ekraną</string>
+    <!-- Voice shortcuts (Radijas 2.0): "Groti Lietus" style labels for all 11 stations. -->
+    <string name="shortcut_lietus_short">Groti Lietus</string>
+    <string name="shortcut_lietus_long">Groti Lietus</string>
+    <string name="shortcut_m1_short">Groti M-1</string>
+    <string name="shortcut_m1_long">Groti M-1</string>
+    <string name="shortcut_rc_short">Groti Radiocentras</string>
+    <string name="shortcut_rc_long">Groti Radiocentras</string>
+    <string name="shortcut_relax_short">Groti Relax FM</string>
+    <string name="shortcut_relax_long">Groti Relax FM</string>
+    <string name="shortcut_goldfm_short">Groti Gold FM</string>
+    <string name="shortcut_goldfm_long">Groti Gold FM</string>
+    <string name="shortcut_plus_short">Groti M-1 Plius</string>
+    <string name="shortcut_plus_long">Groti M-1 Plius</string>
+    <string name="shortcut_zip_short">Groti ZIP FM</string>
+    <string name="shortcut_zip_long">Groti ZIP FM</string>
+    <string name="shortcut_powerhit_short">Groti Power Hit Radio</string>
+    <string name="shortcut_powerhit_long">Groti Power Hit Radio</string>
+    <string name="shortcut_ehr_short">Groti European Hit Radio</string>
+    <string name="shortcut_ehr_long">Groti European Hit Radio</string>
+    <string name="shortcut_rock_short">Groti Rock FM</string>
+    <string name="shortcut_rock_long">Groti Rock FM</string>
+    <string name="shortcut_powerhitgold_short">Groti Power Hit Radio Gold</string>
+    <string name="shortcut_powerhitgold_long">Groti Power Hit Radio Gold</string>
+
 </resources>

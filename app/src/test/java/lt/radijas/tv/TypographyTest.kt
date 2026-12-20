@@ -38,13 +38,13 @@ class TypographyTest {
     }
 
     @Test
-    fun `night clock token is 54sp Light with tnum and track is 24sp`() {
+    fun `night clock token is 64sp Light with tnum and track is 20sp`() {
         val clock = RadijasNightTypography.clock
-        assertEquals(54.sp, clock.fontSize)
+        assertEquals(64.sp, clock.fontSize)
         assertEquals(FontWeight.Light, clock.fontWeight)
         assertEquals("tnum", clock.fontFeatureSettings)
         assertEquals((-1.5).sp, clock.letterSpacing)
-        assertEquals(24.sp, RadijasNightTypography.track.fontSize)
+        assertEquals(20.sp, RadijasNightTypography.track.fontSize)
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -64,6 +65,7 @@ fun StationTile(
     onSelect: () -> Unit = {},
     isPlaying: Boolean = false,
     onFocused: () -> Unit = {},
+    onFocusLost: () -> Unit = {},
     upFocusRequester: FocusRequester? = null,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -72,10 +74,7 @@ fun StationTile(
     val playingBackground = remember(colors) { lerp(colors.surface, colors.primaryContainer, 0.65f) }
     val accent = colors.border
     val restingBorder = colors.onSurface.copy(alpha = 0.16f)
-    val playingBorder = colors.onSurface.copy(alpha = 0.14f).let {
-        // Keep playing treatment at least as visible as resting.
-        if (isPlaying) colors.onSurface.copy(alpha = 0.16f) else it
-    }
+    val playingBorder = colors.primary.copy(alpha = 0.35f)
     val surfaceColors = ClickableSurfaceDefaults.colors(
             containerColor = if (isPlaying) playingBackground else restingBackground,
             contentColor = if (isPlaying) colors.onPrimaryContainer else colors.onSurface.copy(alpha = 0.80f),
@@ -112,7 +111,7 @@ fun StationTile(
             .focusRequester(focusRequester)
             .onFocusChanged { focusState ->
                 isFocused = focusState.isFocused
-                if (focusState.isFocused) onFocused()
+                if (focusState.isFocused) onFocused() else onFocusLost()
             }
             .focusProperties {
                 if (upFocusRequester != null) up = upFocusRequester
@@ -125,13 +124,13 @@ fun StationTile(
         border = surfaceBorder,
         glow = ClickableSurfaceDefaults.glow(
             glow = Glow.None,
-            focusedGlow = Glow.None,
+            focusedGlow = Glow(colors.primaryContainer, elevation = 12.dp),
             pressedGlow = Glow.None,
         ),
     ) {
         // Surface content is BoxScope; centre the tile column.
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val painter = painterResource(station.iconResId)

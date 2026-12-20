@@ -47,6 +47,15 @@ internal object AudioLevelState {
  */
 @OptIn(UnstableApi::class)
 internal class SynchronizedAudioLevelTracker {
+    /**
+     * P0-2: only the ACTIVE slot's tracker may publish to / clear [AudioLevelState].
+     * The standby player's sink also runs its Tee tap while pre-warming; without this
+     * gate both trackers race the singleton flow (standby flushes clear the hero wave,
+     * standby timeline polls overwrite live levels with silent-buffer data).
+     */
+    @Volatile
+    var enabled: Boolean = true
+
     private val analyzer = PcmSpectrumAnalyzer()
     private val normalizer = AdaptiveBandNormalizer()
     private val timeline = AudioLevelTimeline()
@@ -75,7 +84,7 @@ internal class SynchronizedAudioLevelTracker {
                 timeline.clear()
                 normalizer.reset()
             }
-            AudioLevelState.clear()
+            if (enabled) AudioLevelState.clear()
         }
 
         override fun handleBuffer(buffer: ByteBuffer) {
@@ -128,7 +137,7 @@ internal class SynchronizedAudioLevelTracker {
                     }
                 }
                 if (shouldPublish) {
-                    AudioLevelState.publishBands(d.bass, d.mid, d.treble, now)
+                    if (enabled) AudioLevelState.publishBands(d.bass, d.mid, d.treble, now)
                 }
             }
         }
@@ -151,6 +160,7 @@ internal class SynchronizedAudioLevelTracker {
     }
 
     fun onPlaybackPositionUs(positionUs: Long) {
+        if (!enabled) return
         if (positionUs == AudioSink.CURRENT_POSITION_NOT_SET) return
         val due = synchronized(lock) { timeline.pollForPosition(positionUs) } ?: return
         val now = SystemClock.elapsedRealtime()
@@ -159,7 +169,7 @@ internal class SynchronizedAudioLevelTracker {
     }
 
     fun onPause() {
-        AudioLevelState.clear()
+        if (enabled) AudioLevelState.clear()
     }
 
     fun onReset() {
@@ -171,7 +181,7 @@ internal class SynchronizedAudioLevelTracker {
             timeline.clear()
             normalizer.reset()
         }
-        AudioLevelState.clear()
+        if (enabled) AudioLevelState.clear()
     }
 
     companion object {

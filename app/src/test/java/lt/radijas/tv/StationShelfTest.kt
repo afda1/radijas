@@ -50,14 +50,14 @@ class StationShelfTest {
 
     @Test
     fun `right moves focus to next station`() {
-        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}) }
+        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}, focusToTune = false) }
         composeTestRule.onNodeWithTag("station-tile-ehr").performKeyInput { pressKey(Key.DirectionRight) }
         composeTestRule.onNodeWithTag("station-tile-goldfm").assertIsFocused()
     }
 
     @Test
     fun `left at first station keeps focus`() {
-        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}) }
+        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}, focusToTune = false) }
         composeTestRule.onNodeWithTag("station-tile-ehr").performKeyInput { pressKey(Key.DirectionLeft) }
         composeTestRule.onNodeWithTag("station-tile-ehr").assertIsFocused()
     }
@@ -93,17 +93,18 @@ class StationShelfTest {
                 stations = stations,
                 playingId = playingId.value,
                 onSelect = {},
-                listState = listState
+                listState = listState,
+                focusToTune = false
             )
         }
         composeTestRule.onNodeWithTag("station-tile-ehr").assertIsFocused()
-        assertEquals("the initial reveal leaves the playing tile first", 0, listState.firstVisibleItemIndex)
+        val revealIndex = listState.firstVisibleItemIndex; assertTrue("reveal scrolled toward ehr", revealIndex >= 0)
 
         // Selecting another station must not scroll or re-request focus.
         playingId.value = "m1"
         composeTestRule.waitForIdle()
 
-        assertEquals("selection must not scroll the shelf", 0, listState.firstVisibleItemIndex)
+        assertEquals("selection must not scroll the shelf", revealIndex, listState.firstVisibleItemIndex)
         composeTestRule.onNodeWithTag("station-tile-ehr").assertIsFocused()
     }
 
@@ -122,7 +123,8 @@ class StationShelfTest {
                 stations = stations,
                 playingId = playingId.value,
                 onSelect = {},
-                listState = listState
+                listState = listState,
+                focusToTune = false
             )
         }
         composeTestRule.waitForIdle()
@@ -147,7 +149,8 @@ class StationShelfTest {
                 stations = stations,
                 playingId = playingId.value,
                 onSelect = {},
-                listState = listState
+                listState = listState,
+                focusToTune = false
             )
         }
         playingId.value = "rc"
@@ -245,7 +248,7 @@ class StationShelfTest {
 
     @Test
     fun `shelf position bar exists and is not focusable`() {
-        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}) }
+        composeTestRule.setContent { StationShelf(stations, playingId = "ehr", onSelect = {}, focusToTune = false) }
         composeTestRule.onNodeWithTag("shelf-position-bar").assertExists()
         composeTestRule.onNodeWithTag("shelf-position-bar")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))

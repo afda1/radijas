@@ -15,6 +15,7 @@ import lt.radijas.tv.player.RadijasNotificationProvider
 import lt.radijas.tv.player.TrackTitleState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -24,8 +25,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Guards the design's only outside-the-app surface: a notification with the station, the song and
- * exactly one action, „Stabdyti". The [MediaNotification.ActionFactory] here throws if the
+ * Guards the design's outside-the-app surface: a notification with the station, the song and
+ * three tuner actions — previous, „Stabdyti", next (Radijas 2.0). The [MediaNotification.ActionFactory] here throws if the
  * provider ever asks Media3 to build a transport action, so adding play/pause or seek back is a
  * test failure, not a silently shipped regression.
  */
@@ -57,18 +58,35 @@ class RadijasNotificationProviderTest {
     }
 
     @Test
-    fun `the only action is Stabdyti and it targets the playback service`() {
+    fun `actions are previous Stabdyti next and all target the playback service`() {
         val actions = createNotification().actions
 
-        assertEquals("exactly one action", 1, actions.size)
-        assertEquals("Stabdyti", actions[0].title.toString())
-        assertTrue(
-            "the action must start the service, not the activity",
-            shadowOf(actions[0].actionIntent).isService
+        assertEquals("exactly three tuner actions", 3, actions.size)
+        assertEquals(listOf("Ankstesnė stotis", "Stabdyti", "Kita stotis"), actions.map { it.title.toString() })
+        val expectedActions = listOf(
+            RadijasPlaybackService.ACTION_PREV,
+            RadijasPlaybackService.ACTION_STOP,
+            RadijasPlaybackService.ACTION_NEXT
         )
-        val started = shadowOf(actions[0].actionIntent).savedIntent
-        assertEquals(RadijasPlaybackService::class.java.name, started.component?.className)
-        assertEquals(RadijasPlaybackService.ACTION_STOP, started.action)
+        actions.zip(expectedActions).forEach { (action, expected) ->
+            // P1-6: ALL tuner actions are plain service intents (getForegroundService
+            // risks ForegroundServiceDidNotStartInTimeException while detached).
+            val shadow = shadowOf(action.actionIntent)
+            assertTrue(
+                "action ${action.title} must start the service, not the activity",
+                shadow.isService
+            )
+            val started = shadow.savedIntent
+            assertEquals(RadijasPlaybackService::class.java.name, started.component?.className)
+            assertEquals(expected, started.action)
+        }
+        // PREV/NEXT/STOP must ALL remain plain (non-foreground) service intents.
+        actions.forEach { action ->
+            assertFalse(
+                "action ${action.title} must not be a foreground-service intent",
+                shadowOf(action.actionIntent).isForegroundService
+            )
+        }
     }
 
     @Test
@@ -90,7 +108,7 @@ class RadijasNotificationProviderTest {
             )
         }
         // ...and the factory that would create one was never called (it throws).
-        assertEquals(1, actions.size)
+        assertEquals(3, actions.size)
     }
 
     @Test

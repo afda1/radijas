@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -135,8 +137,8 @@ internal fun rememberClockDate(nowMs: () -> Long): ClockDateText {
 }
 
 /**
- * Displays the current 24-hour clock and two-line Lithuanian date in the hero's top-right corner,
- * keeping station identity clean while pairing time and date naturally with what is playing.
+ * Quiet top-right clock: `14:38` with the full Lithuanian date on one line
+ * directly underneath (`Šeštadienis, lapkričio 21 d.`), right-aligned.
  */
 @Composable
 internal fun HeroClock(
@@ -147,7 +149,7 @@ internal fun HeroClock(
     val colors = MaterialTheme.colorScheme
 
     Column(
-        modifier = modifier.testTag("hero-clock-container"),
+        modifier = modifier.heightIn(min = 48.dp).testTag("hero-clock-container"),
         horizontalAlignment = Alignment.End
     ) {
         Text(
@@ -158,14 +160,14 @@ internal fun HeroClock(
             maxLines = 1,
             softWrap = false
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = "${clockDate.weekday}\n${clockDate.monthDay}",
+            text = clockDate.date,
             modifier = Modifier.testTag("hero-date"),
             style = RadijasDateTextStyle,
             color = colors.onSurface.copy(alpha = 0.74f),
             textAlign = TextAlign.End,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }

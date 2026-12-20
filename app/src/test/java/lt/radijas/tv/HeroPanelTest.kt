@@ -79,7 +79,7 @@ class HeroPanelTest {
         composeTestRule.onNodeWithTag("hero-track-title")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertTrue("long title must be laid out", layouts.isNotEmpty())
-        assertTrue("long title must ellipsize to one line (no infinite marquee)", layouts.single().isLineEllipsized(0))
+        assertTrue("long title must fit within two headline lines (no infinite marquee)", layouts.single().lineCount <= 2)
     }
 
     @Test
@@ -119,7 +119,7 @@ class HeroPanelTest {
                         onNavigateDown = focusState::focusLastFocusedStation,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
-                    StationShelf(stations, "ehr", {}, listState = listState, focusState = focusState)
+                    StationShelf(stations, "ehr", {}, listState = listState, focusState = focusState, focusToTune = false)
                 }
             }
         }
@@ -175,6 +175,7 @@ class HeroPanelTest {
         }
 
         composeTestRule.onNodeWithTag("hero-station-logo").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hero-channel-badge").assertDoesNotExist()
         val clock = composeTestRule.onNodeWithTag("hero-clock-container").getUnclippedBoundsInRoot()
         val button = composeTestRule.onNodeWithTag("screen-off-button").getUnclippedBoundsInRoot()
 
@@ -184,7 +185,8 @@ class HeroPanelTest {
         assertTrue("the control has room for a visible label", button.right.value - button.left.value > 48f)
         composeTestRule.onNodeWithText("Patamsinti ekraną").assertExists()
         composeTestRule.onNodeWithTag("hero-status").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Gyvai").assertExists()
+        composeTestRule.onNodeWithText("Gyvai").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hero-status-playing").assertDoesNotExist()
         val equalizer = composeTestRule.onNodeWithTag("hero-equalizer").getUnclippedBoundsInRoot()
         assertTrue(
             "the fluid wave equalizer must span the wide hero slot: ${(equalizer.right - equalizer.left).value}",
@@ -240,7 +242,27 @@ class HeroPanelTest {
         composeTestRule.onNodeWithTag("screen-off-button").assertIsFocused()
     }
     @Test
-    fun `playing shows wave at least 160dp and Gyvai text without live region`() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `long two-line song title fits inside 104dp band without vertical clipping`() {
+        val title = "Atlikėjas ir dar vienas atlikėjas - labai ilgas kūrinio pavadinimas, kuris tikrai netelpa į vieną eilutę"
+        composeTestRule.setContent {
+            RadijasTheme(stationId = station.id) {
+                HeroPanel(station, PlayerStatus.PLAYING, title, modifier = Modifier.requiredSize(864.dp, 254.dp))
+            }
+        }
+        composeTestRule.waitForIdle()
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeTestRule.onNodeWithTag("hero-track-title")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue("song title must be laid out", layouts.isNotEmpty())
+        val layout = layouts.single()
+        assertTrue("title uses at most 2 lines: ${layout.lineCount}", layout.lineCount in 1..2)
+        assertTrue("title must not overflow vertically", !layout.hasVisualOverflow)
+        assertTrue("title height ${layout.size.height} must fit 104.dp band", layout.size.height <= 104f * 2f)
+    }
+
+    @Test
+    fun `playing shows wave at least 160dp and no Gyvai label`() {
         composeTestRule.setContent {
             RadijasTheme(stationId = station.id) {
                 HeroPanel(station = station, status = PlayerStatus.PLAYING, modifier = Modifier.requiredSize(864.dp, 254.dp))
@@ -248,10 +270,9 @@ class HeroPanelTest {
         }
         val wave = composeTestRule.onNodeWithTag("hero-equalizer").getUnclippedBoundsInRoot()
         assertTrue("wave must be >=160dp: ${(wave.right-wave.left).value}", (wave.right-wave.left).value >= 160f)
-        composeTestRule.onNodeWithText("Gyvai").assertExists()
+        composeTestRule.onNodeWithText("Gyvai").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("hero-status-playing").assertDoesNotExist()
         composeTestRule.onNodeWithTag("hero-status").assertDoesNotExist()
-        val gyvaiLeft = composeTestRule.onNodeWithText("Gyvai").getUnclippedBoundsInRoot().left
-        assertTrue("Gyvai must sit right of wave", gyvaiLeft.value >= wave.right.value)
     }
 
     @Test

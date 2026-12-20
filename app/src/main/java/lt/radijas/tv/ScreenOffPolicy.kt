@@ -28,24 +28,57 @@ internal enum class ScreenOffAction {
     CONSUME,
 
     /** Swallow it and turn the screen back on. */
-    CONSUME_AND_WAKE
+    CONSUME_AND_WAKE,
+
+    /** Wake the screen and hand the event to the app. */
+    CONSUME_AND_TOGGLE_OFF,
+
+    /** Toggle screen-off (PROG_RED / MENU) lit or dark; handled in dispatchKeyEvent. */
+    TOGGLE_SCREEN_OFF
 }
 
+/** Keys that toggle screen-off directly (red key / menu key on TV remotes). */
+internal fun isScreenOffToggleKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_PROG_RED || keyCode == KeyEvent.KEYCODE_MENU
+
+/** Blind tuning keys that must work in screen-off mode without waking the display. */
+internal fun isBlindTuneKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_CHANNEL_UP ||
+        keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN ||
+        keyCode == KeyEvent.KEYCODE_MEDIA_NEXT ||
+        keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS ||
+        lt.radijas.tv.ui.channelForDigitKey(keyCode) != null
+
+internal fun isMediaPassThroughKey(keyCode: Int): Boolean =
+    keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+        keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
+        keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
+        keyCode == KeyEvent.KEYCODE_MEDIA_STOP
+
 /**
- * Every non-volume key is swallowed while the screen is off, and the wake happens on release:
- * waking on DOWN would let the matching UP reach a station tile and start a station the user
- * never asked for. Hardware volume and mute keys always pass through so the user can adjust
- * volume in the dark without waking the screen.
+ * Screen-off key policy (Tuner Light blind operation):
+ * - Volume/mute always pass (adjust loudness in the dark).
+ * - CH± / MEDIA_NEXT/PREV / digits tune blindly: consumed, screen stays off.
+ * - PROG_RED / MENU toggle screen-off immediately (wake on release when off).
+ * - Every other key is swallowed and the wake happens on release: waking on DOWN
+ *   would let the matching UP reach a station tile and start a station the user
+ *   never asked for.
  */
 internal fun screenOffAction(
     action: Int,
     screenOff: Boolean,
     keyCode: Int = KeyEvent.KEYCODE_UNKNOWN
 ): ScreenOffAction = when {
+    // Single source of truth for PROG_RED/MENU, lit or dark.
+    isScreenOffToggleKey(keyCode) ->
+        if (action == KeyEvent.ACTION_DOWN) ScreenOffAction.TOGGLE_SCREEN_OFF
+        else ScreenOffAction.CONSUME
     !screenOff -> ScreenOffAction.PASS
     keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
         keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
         keyCode == KeyEvent.KEYCODE_VOLUME_MUTE -> ScreenOffAction.PASS
+    isMediaPassThroughKey(keyCode) -> ScreenOffAction.PASS
+    isBlindTuneKey(keyCode) -> ScreenOffAction.CONSUME
     action == KeyEvent.ACTION_UP -> ScreenOffAction.CONSUME_AND_WAKE
     else -> ScreenOffAction.CONSUME
 }

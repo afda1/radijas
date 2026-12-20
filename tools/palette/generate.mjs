@@ -21,6 +21,15 @@ if (stations.length !== 11) {
   throw new Error(`expected 11 stations in RadioRepository.kt, parsed ${stations.length}: ${stations.map(s => s.id)}`);
 }
 
+// Tuner Light (Track B): curated seed hues per station id. IDs are preserved across the
+// Track A catalog reorder; aliases map spec names to shipped ids.
+const TUNER_SEED_OVERRIDES = {
+  lietus: '#009A61', m1: '#2B5CFF', rc: '#00B4E6', relax: '#14B8A6', goldfm: '#D9A531',
+  plus: '#FF7A4D', zip: '#1E40E8', powerhit: '#E81E9E', ehr: '#7C3AED', rock: '#C81E1E',
+  powerhitgold: '#B87333', m1plius: '#FF7A4D', zipfm: '#1E40E8', rockfm: '#C81E1E', radiocentras: '#00B4E6',
+};
+
+// Tuner Light (Track B): curated seed hues per station id (see TUNER_SEED_OVERRIDES above).
 const linearize = (c) => {
   const v = c / 255;
   return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -50,7 +59,7 @@ const lighten = (argb, k) => {
 // resting tile it borders (4.5:1 is enough there: a 6:1 ring over a mid-grey fill would have to be
 // almost white and would lose the station hue).
 function borderFor(primary, { surface, primaryContainer, rest }) {
-  for (let k = 0; k <= 0.30; k += 0.01) {
+  for (let k = 0; k <= 0.45; k += 0.01) {
     const candidate = lighten(primary, k);
     if (contrast(candidate, surface) >= 6 && contrast(candidate, primaryContainer) >= 6 &&
         contrast(candidate, rest) >= 4.5) return candidate;
@@ -62,7 +71,8 @@ const role = (scheme, name) => M[name].getArgb(scheme);
 const hex = (argb) => '0xFF' + hexFromArgb(argb).slice(1).toUpperCase();
 
 const rows = stations.map(({ id, argb }) => {
-  const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex('#' + argb.slice(2))), true, 0.0);
+  const seedHex = TUNER_SEED_OVERRIDES[id];
+  const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seedHex ?? ('#' + argb.slice(2)))), true, 0.0);
   const surface = role(scheme, 'surface');
   const surfaceVariant = role(scheme, 'surfaceVariant');
   const primaryContainer = role(scheme, 'primaryContainer');

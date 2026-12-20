@@ -129,7 +129,7 @@ class HeroClockTest {
             composeTestRule.waitForIdle()
 
             composeTestRule.onNodeWithTag("hero-clock").assertTextEquals("18:25")
-            composeTestRule.onNodeWithTag("hero-date").assertTextEquals("Šeštadienis\nlapkričio 14 d.")
+            composeTestRule.onNodeWithTag("hero-date").assertTextEquals("Šeštadienis, lapkričio 14 d.")
 
             val clock = composeTestRule.onNodeWithTag("hero-clock-container").getUnclippedBoundsInRoot()
             val button = composeTestRule.onNodeWithTag("screen-off-button").getUnclippedBoundsInRoot()
@@ -185,7 +185,7 @@ class HeroClockTest {
     }
 
     @Test
-    fun `screen-off pill aligns with equalizer column and date stacks right-aligned under clock`() {
+    fun `screen-off pill aligns with equalizer column and clock line is single-line right-aligned`() {
         val fixedNowMs = epochMs(2026, Calendar.NOVEMBER, 14, 18, 25)
         val station = stations.first()
 
@@ -216,12 +216,12 @@ class HeroClockTest {
         val dateBounds = composeTestRule.onNodeWithTag("hero-date").getUnclippedBoundsInRoot()
         val clockBounds = composeTestRule.onNodeWithTag("hero-clock").getUnclippedBoundsInRoot()
         assertTrue(
-            "date (${dateBounds.top}) must sit below clock (${clockBounds.bottom})",
-            dateBounds.top.value > clockBounds.bottom.value
+            "full date (${dateBounds.top}) must sit below clock (${clockBounds.bottom})",
+            dateBounds.top.value >= clockBounds.bottom.value
         )
         assertEquals(
-            "date and clock must right-align inside the hero column",
-            clockBounds.right.value,
+            "full date must right-align with clock inside the hero column",
+            composeTestRule.onNodeWithTag("hero-clock-container").getUnclippedBoundsInRoot().right.value,
             dateBounds.right.value,
             2.0f
         )

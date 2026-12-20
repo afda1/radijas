@@ -2,6 +2,7 @@ package lt.radijas.tv.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.util.Log
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -11,6 +12,7 @@ import lt.radijas.tv.R
 import lt.radijas.tv.RelaunchDecision
 import lt.radijas.tv.RelaunchPolicy
 import lt.radijas.tv.data.model.RadioStation
+import lt.radijas.tv.data.repository.RadioRepository
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +51,7 @@ class RadioPlayerManager(private val context: Context) {
     private var currentStation: RadioStation? = null
     private var pendingStation: RadioStation? = null
     private var pendingEnsureStation: RadioStation? = null
+    private var pendingPrewarmStation: RadioStation? = null
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -87,6 +90,10 @@ class RadioPlayerManager(private val context: Context) {
                 pendingEnsureStation = null
                 val station = pendingStation
                 pendingStation = null
+                pendingPrewarmStation?.let { prewarmStation ->
+                    pendingPrewarmStation = null
+                    sendPrewarm(c, prewarmStation)
+                }
                 if (ensureStation != null && station == null) {
                     applyEnsurePlaying(c, ensureStation)
                 } else if (station != null) {
@@ -102,6 +109,7 @@ class RadioPlayerManager(private val context: Context) {
                 controllerFuture = null
                 pendingStation = null
                 pendingEnsureStation = null
+                pendingPrewarmStation = null
                 _playerState.value = PlayerState.Error(context.getString(R.string.stream_unavailable))
             }
         }, MoreExecutors.directExecutor())
@@ -189,9 +197,26 @@ class RadioPlayerManager(private val context: Context) {
         }
         _playerState.value = PlayerState.Connecting
         try {
-            c.setMediaItem(station.toMediaItem(context))
-            c.prepare()
-            c.play()
+            // P0-3: route in-app switches through the service tuner (TUNE command ->
+            // ForwardingPlayer/tuneToStation crossfade). Fall back to a direct
+            // setMediaItem only if the command future fails (e.g. older session).
+            val args = Bundle().apply {
+                putString(SessionCommandPolicy.TUNE_STATION_ID_EXTRA, station.id)
+            }
+            val tuneFuture = c.sendCustomCommand(SessionCommandPolicy.TUNE_COMMAND, args)
+            tuneFuture.addListener({
+                try {
+                    tuneFuture.get()
+                    // P0-2: TUNE succeeded — the service tuner owns prepare/play.
+                    // Calling prepare/play here would restart the OLD station over
+                    // the crossfade. Nothing to do on success.
+                } catch (tuneError: Exception) {
+                    Log.w(TAG, "TUNE command failed, falling back to setMediaItem", tuneError)
+                    c.setMediaItem(station.toMediaItem(context))
+                    c.prepare()
+                    c.play()
+                }
+            }, MoreExecutors.directExecutor())
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start ${station.streamUrl}", e)
             _playerState.value = PlayerState.Error(context.getString(R.string.stream_unavailable))
@@ -226,6 +251,60 @@ class RadioPlayerManager(private val context: Context) {
         _currentMediaId.value = station.id
     }
 
+    // --- Radijas 2.0 tuner (Track A3): dial zapping consumed by Track B remote wiring ---
+
+    fun tuneNext() {
+        val target = resolveStation { repo -> repo.nextStation(currentMediaId.value ?: currentStation?.id ?: "") }
+        if (target != null) playStation(target)
+    }
+
+    fun tunePrevious() {
+        val target = resolveStation { repo -> repo.previousStation(currentMediaId.value ?: currentStation?.id ?: "") }
+        if (target != null) playStation(target)
+    }
+
+    fun tuneByChannel(channel: Int) {
+        val target = resolveStation { repo -> repo.stationByChannel(channel) }
+        if (target != null) playStation(target) else Log.d(TAG, "No station on channel $channel")
+    }
+
+    /**
+     * Ask the service to quietly buffer [station] on its standby player. Sent as a
+     * custom session command when connected; queued as a pending pre-warm otherwise
+     * and flushed on connect. Never interrupts current playback.
+     */
+    fun prewarm(station: RadioStation) {
+        pendingPrewarmStation = station
+        val c = controller ?: run {
+            connectToPlaybackService()
+            return
+        }
+        sendPrewarm(c, station)
+    }
+
+    private fun sendPrewarm(c: MediaController, station: RadioStation) {
+        try {
+            val args = Bundle().apply {
+                putString(SessionCommandPolicy.PREWARM_STATION_ID_EXTRA, station.id)
+            }
+            c.sendCustomCommand(SessionCommandPolicy.PREWARM_COMMAND, args)
+                .addListener({ /* fire-and-forget; service auto pre-warms next anyway */ }, MoreExecutors.directExecutor())
+        } catch (e: Exception) {
+            Log.w(TAG, "Prewarm command failed for ${station.id}; relying on auto pre-warm", e)
+        }
+    }
+
+    private fun resolveStation(block: (RadioRepository) -> RadioStation?): RadioStation? {
+        // RadioRepository is cheap (in-memory list + prefs handle); construct per tune so
+        // this manager stays correct even if the catalog is later reloaded.
+        return try {
+            block(RadioRepository(context))
+        } catch (e: Exception) {
+            Log.e(TAG, "Station resolution failed", e)
+            null
+        }
+    }
+
     fun retry() {
         val station = currentStation
         if (station == null) {
@@ -244,6 +323,7 @@ class RadioPlayerManager(private val context: Context) {
         // A station that is still waiting for the controller must not start playing after the user left.
         pendingStation = null
         pendingEnsureStation = null
+        pendingPrewarmStation = null
         // Pause first: the service only reschedules a reconnect while playWhenReady, so this also
         // cancels a retry that was already in flight.
         controller?.pause()
@@ -266,6 +346,7 @@ class RadioPlayerManager(private val context: Context) {
         released = true
         pendingStation = null
         pendingEnsureStation = null
+        pendingPrewarmStation = null
         _playWhenReady.value = false
         controller?.removeListener(playerListener)
         controller = null

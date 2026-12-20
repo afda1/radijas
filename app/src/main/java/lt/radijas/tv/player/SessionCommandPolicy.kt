@@ -9,34 +9,30 @@ import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * Decides what a connected controller may ask the player to do.
  *
- * The design forbids a pause control anywhere: in the app, in the notification and through the
- * system (Assistant, TV media surfaces, the media button receiver). Pausing is the one state the
- * user cannot explain from the screen, so no controller outside this app may reach it.
+ * Radijas 2.0 ("Tuner Light") reverses the Approach-A lock-down: this is now a platform
+ * citizen. External/system/Assistant/notification controllers receive play/pause, stop,
+ * set-media-item (voice search + tuning), next/previous (station zapping via the service's
+ * playlist handling), and all read-only GET commands. What stays off is everything that
+ * makes no sense on a live radio stream: seeking within the stream, shuffling/repeat/speed.
  *
- * The restriction is applied at connection time in [RestrictedConnectionCallback.onConnect], so a
- * disallowed command is never advertised to the controller in the first place - it is not rejected
- * later, when the user has already pressed something and waits for a result.
+ * The grant is applied at connection time in [RestrictedConnectionCallback.onConnect], so a
+ * disallowed command is never advertised to the controller in the first place.
  */
 @OptIn(UnstableApi::class)
 internal object SessionCommandPolicy {
 
     /**
-     * Only this app's own `MediaController` (the one [RadioPlayerManager] drives) needs to change
-     * the station and start playback. It connects from this app's package.
-     *
-     * The media notification's internal controller also comes from this package, but it exists
-     * only to render and update the notification. It is deliberately *not* given write commands:
-     * Media3 copies that controller's command set into the platform `MediaSession` that the system
-     * media controls, Assistant and legacy media buttons talk to, so restricting it is what removes
-     * the play/pause action from those surfaces as well (Media3 1.11.0
-     * `MediaSessionImpl.onConnectOnHandler` /
-     * `MediaSessionLegacyStub.getPlatformConnectionResult`).
+     * Our own MediaController (the one [RadioPlayerManager] drives) still gets the superset
+     * with library/session commands; every other controller — including Media3's notification
+     * controller, whose command set Media3 copies into the platform session — now gets the
+     * unlocked [externalControllerCommands] set.
      */
     fun allowsFullControl(
         controllerPackage: String,
@@ -44,15 +40,49 @@ internal object SessionCommandPolicy {
         isNotificationController: Boolean
     ): Boolean = controllerPackage == appPackage && !isNotificationController
 
+    /** Custom session command: quietly buffer a station on the service standby player. */
+    val PREWARM_COMMAND: SessionCommand = SessionCommand("lt.radijas.tv.session.PREWARM", android.os.Bundle.EMPTY)
+
+    const val PREWARM_STATION_ID_EXTRA = "lt.radijas.tv.extra.PREWARM_STATION_ID"
+
     /**
-     * Everything a controller needs to *describe* what is playing and nothing that changes it:
-     * `COMMAND_GET_*` only. That keeps the notification, the system media card and Assistant able
-     * to read the station, while `COMMAND_PLAY_PAUSE`, `COMMAND_PREPARE`, every `COMMAND_SEEK_*`,
-     * `COMMAND_SET_MEDIA_ITEM` and `COMMAND_CHANGE_MEDIA_ITEMS` are absent.
+     * P0-3: custom session command routing in-app station switches through the service's
+     * crossfade tuner instead of a hard controller-side setMediaItem cut.
+     */
+    val TUNE_COMMAND: SessionCommand = SessionCommand("lt.radijas.tv.session.TUNE", android.os.Bundle.EMPTY)
+
+    const val TUNE_STATION_ID_EXTRA = "lt.radijas.tv.extra.TUNE_STATION_ID"
+
+    /** Commands a tuner must never offer on a live stream, even unlocked. */
+    val FORBIDDEN_EXTERNAL_COMMANDS: IntArray = intArrayOf(
+        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+        Player.COMMAND_SEEK_BACK,
+        Player.COMMAND_SEEK_FORWARD,
+        Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
+        Player.COMMAND_SET_SPEED_AND_PITCH,
+        Player.COMMAND_SET_SHUFFLE_MODE,
+        Player.COMMAND_SET_REPEAT_MODE,
+        Player.COMMAND_CHANGE_MEDIA_ITEMS
+    )
+
+    /**
+     * Radijas 2.0 unlock: read-only GETs plus transport/tuning — PLAY_PAUSE, STOP,
+     * SET_MEDIA_ITEM, and next/previous (both plain COMMAND_SEEK_TO_NEXT/PREVIOUS and the
+     * media-item variants, which the service maps to station zapping). PREPARE is included
+     * so a cold voice-search `playFromSearch` (media button / Assistant) can actually start.
      */
     fun externalControllerCommands(): Player.Commands =
         Player.Commands.Builder()
             .addAllReadOnlyCommands()
+            .add(Player.COMMAND_PLAY_PAUSE)
+            .add(Player.COMMAND_PREPARE)
+            .add(Player.COMMAND_STOP)
+            .add(Player.COMMAND_SET_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             .build()
 }
 
@@ -71,10 +101,49 @@ internal object SessionCommandPolicy {
  * on an empty timeline is a no-op), so there is nothing to un-pause and no pause state to fall into.
  */
 @OptIn(UnstableApi::class)
+internal interface PrewarmCommandHandler {
+    fun onPrewarmCommand(stationId: String)
+}
+
+internal interface TuneCommandHandler {
+    fun onTuneCommand(stationId: String)
+}
+
+
 internal class RestrictedConnectionCallback(
     private val appPackage: String,
-    private val delegate: MediaLibrarySession.Callback
+    private val delegate: MediaLibrarySession.Callback,
+    private val prewarmHandler: PrewarmCommandHandler? = null,
+    private val tuneHandler: TuneCommandHandler? = null
 ) : MediaLibrarySession.Callback {
+
+
+    override fun onCustomCommand(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        customCommand: SessionCommand,
+        args: android.os.Bundle
+    ): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> {
+        if (customCommand == SessionCommandPolicy.PREWARM_COMMAND) {
+            val stationId = args.getString(SessionCommandPolicy.PREWARM_STATION_ID_EXTRA)
+            if (stationId != null) {
+                prewarmHandler?.onPrewarmCommand(stationId)
+                return com.google.common.util.concurrent.Futures.immediateFuture(
+                    androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS)
+                )
+            }
+        }
+        if (customCommand == SessionCommandPolicy.TUNE_COMMAND) {
+            val stationId = args.getString(SessionCommandPolicy.TUNE_STATION_ID_EXTRA)
+            if (stationId != null) {
+                tuneHandler?.onTuneCommand(stationId)
+                return com.google.common.util.concurrent.Futures.immediateFuture(
+                    androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS)
+                )
+            }
+        }
+        return super.onCustomCommand(session, controller, customCommand, args)
+    }
 
     override fun onConnect(
         session: MediaSession,
@@ -92,20 +161,26 @@ internal class RestrictedConnectionCallback(
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(
                     MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                        .buildUpon().add(SessionCommandPolicy.PREWARM_COMMAND).add(SessionCommandPolicy.TUNE_COMMAND).build()
                 )
                 .setAvailablePlayerCommands(Player.Commands.Builder().addAllCommands().build())
                 .build()
         }
         Log.d(
             TAG,
-            "Restricted controller ${controller.packageName} (notification=$isNotificationController)"
+            "Unlocked controller ${controller.packageName} (notification=$isNotificationController)"
         )
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-            .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS)
+            .setAvailableSessionCommands(
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    .buildUpon().add(SessionCommandPolicy.PREWARM_COMMAND).add(SessionCommandPolicy.TUNE_COMMAND).build()
+            )
             .setAvailablePlayerCommands(SessionCommandPolicy.externalControllerCommands())
             .build()
     }
 
+    // NOTE (file name kept for import compatibility): the policy is now "unlocked" for
+    // external controllers; see SessionCommandPolicy docs.
     // Kotlin's `MediaLibrarySession.Callback by delegate` does not forward Java default methods -
     // the generated class only overrides what is written here, and every library callback silently
     // fell back to the (empty) interface defaults. So the methods the service's callback overrides
@@ -141,6 +216,24 @@ internal class RestrictedConnectionCallback(
         mediaItems: MutableList<MediaItem>
     ): ListenableFuture<MutableList<MediaItem>> =
         delegate.onAddMediaItems(mediaSession, controller, mediaItems)
+
+    override fun onSearch(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        params: LibraryParams?
+    ): ListenableFuture<LibraryResult<Void>> =
+        delegate.onSearch(session, browser, query, params)
+
+    override fun onGetSearchResult(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+        delegate.onGetSearchResult(session, browser, query, page, pageSize, params)
 
     private companion object {
         const val TAG = "RestrictedConnectionCallback"

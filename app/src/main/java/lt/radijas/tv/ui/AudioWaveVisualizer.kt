@@ -2,7 +2,10 @@ package lt.radijas.tv.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,6 +101,20 @@ internal fun HeroAudioWave(
     active: Boolean,
     color: Color,
     modifier: Modifier = Modifier
+) { HeroAudioWaveImpl(active, color, modifier = modifier.width(160.dp)) }
+
+@Composable
+internal fun FullWidthHeroWave(
+    active: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier
+) { HeroAudioWaveImpl(active, color, modifier = modifier.fillMaxWidth()) }
+
+@Composable
+private fun HeroAudioWaveImpl(
+    active: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier
 ) {
     val sample by AudioLevelState.levels.collectAsStateWithLifecycle()
     val latestSample by rememberUpdatedState(sample)
@@ -140,7 +157,7 @@ internal fun HeroAudioWave(
 
     Canvas(
         modifier = modifier
-            .size(width = 160.dp, height = 28.dp)
+            .height(28.dp)
             .alpha(if (active) 1f else 0f)
             .testTag("hero-equalizer")
     ) {
@@ -154,7 +171,7 @@ internal fun HeroAudioWave(
             cycles = 1.5f,
             phase = phase * 0.85f,
             amplitude = maxAmp * (0.04f + 0.96f * displayBass),
-            envelopePower = 1.6
+            envelopePower = 0.65
         )
         drawPath(
             path = fillPath,
@@ -176,7 +193,7 @@ internal fun HeroAudioWave(
             cycles = 2.4f,
             phase = -phase * 1.15f + 1.9f,
             amplitude = maxAmp * (0.03f + 0.85f * displayMid),
-            envelopePower = 1.6
+            envelopePower = 0.65
         )
         drawPath(
             path = fillPath,
@@ -198,7 +215,7 @@ internal fun HeroAudioWave(
             cycles = 3.5f,
             phase = phase * 1.55f + 3.6f,
             amplitude = maxAmp * (0.02f + 0.72f * displayTreble),
-            envelopePower = 1.6
+            envelopePower = 0.65
         )
         drawPath(
             path = strokePath,
@@ -267,7 +284,7 @@ internal fun AmbientAudioWave(
             amplitude = (size.height * 0.46f) * (0.04f + 0.96f * displayEnergy),
             envelopePower = 1.8
         )
-        val alpha = if (fresh) 0.15f + 0.23f * displayEnergy else 0.14f
+        val alpha = if (fresh) 0.24f + 0.22f * displayEnergy else 0.24f
         drawPath(
             path = wavePath,
             brush = Brush.horizontalGradient(

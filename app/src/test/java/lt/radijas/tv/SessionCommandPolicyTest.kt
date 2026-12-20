@@ -9,8 +9,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The design's hard guarantee: nothing outside the app can pause. These assertions are on the
- * command set actually handed to a controller at connection time, not on a UI detail.
+ * Radijas 2.0 platform citizenship: external/system/Assistant/notification controllers
+ * are UNLOCKED for transport + tuning (play/pause, stop, set item, next/previous zapping)
+ * plus all read-only GETs. Live-stream nonsense (seek within stream, shuffle, speed,
+ * repeat, change-media-items batch edits) stays forbidden.
  *
  * Robolectric is needed because Media3's `FlagSet` is backed by `android.util.SparseBooleanArray`.
  */
@@ -20,25 +22,35 @@ class SessionCommandPolicyTest {
     private val external = SessionCommandPolicy.externalControllerCommands()
 
     @Test
-    fun `external controllers cannot play pause prepare seek or replace the item`() {
-        val forbidden = intArrayOf(
+    fun `external controllers receive transport and tuning commands`() {
+        val granted = intArrayOf(
             Player.COMMAND_PLAY_PAUSE,
             Player.COMMAND_PREPARE,
             Player.COMMAND_STOP,
-            Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
-            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_IN_CURRENT_WINDOW,
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_PREVIOUS_WINDOW,
+            Player.COMMAND_SET_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_NEXT,
             Player.COMMAND_SEEK_TO_PREVIOUS,
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_TO_NEXT_WINDOW,
-            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+            Player.COMMAND_GET_TIMELINE,
+            Player.COMMAND_GET_METADATA
+        )
+        granted.forEach { command ->
+            assertTrue("command $command must reach an external controller", external.contains(command))
+        }
+    }
+
+    @Test
+    fun `external controllers never receive live-stream seek shuffle speed or batch edits`() {
+        val forbidden = intArrayOf(
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_IN_CURRENT_WINDOW,
             Player.COMMAND_SEEK_TO_MEDIA_ITEM,
             Player.COMMAND_SEEK_TO_WINDOW,
             Player.COMMAND_SEEK_BACK,
             Player.COMMAND_SEEK_FORWARD,
-            Player.COMMAND_SET_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
             Player.COMMAND_CHANGE_MEDIA_ITEMS,
             Player.COMMAND_SET_SPEED_AND_PITCH,
             Player.COMMAND_SET_SHUFFLE_MODE,
@@ -47,13 +59,10 @@ class SessionCommandPolicyTest {
         forbidden.forEach { command ->
             assertFalse("command $command must not reach an external controller", external.contains(command))
         }
-    }
-
-    @Test
-    fun `external controllers keep only what they need to display the station`() {
-        assertTrue(external.contains(Player.COMMAND_GET_CURRENT_MEDIA_ITEM))
-        assertTrue(external.contains(Player.COMMAND_GET_TIMELINE))
-        assertTrue(external.contains(Player.COMMAND_GET_METADATA))
+        // The exported forbidden list must match what is actually withheld.
+        SessionCommandPolicy.FORBIDDEN_EXTERNAL_COMMANDS.forEach { command ->
+            assertFalse("forbidden-listed command $command leaked", external.contains(command))
+        }
     }
 
     @Test
@@ -68,7 +77,9 @@ class SessionCommandPolicyTest {
     }
 
     @Test
-    fun `the notification controller is restricted even though it is our own package`() {
+    fun `the notification controller is unlocked for platform surfaces`() {
+        // Media3 copies this controller's command set into the platform session, so the
+        // notification controller must carry the unlocked set for system cards/buttons.
         assertFalse(
             SessionCommandPolicy.allowsFullControl(
                 controllerPackage = "lt.radijas.tv",
@@ -79,7 +90,7 @@ class SessionCommandPolicyTest {
     }
 
     @Test
-    fun `assistant system ui and other apps are restricted`() {
+    fun `assistant system ui and other apps are not full control but unlocked`() {
         listOf(
             "com.google.android.googlequicksearchbox",
             "com.android.systemui",
@@ -95,5 +106,6 @@ class SessionCommandPolicyTest {
                 )
             )
         }
+        assertTrue(external.contains(Player.COMMAND_PLAY_PAUSE))
     }
 }

@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Radijas 2.0 voice shortcuts (P0-4): all 11 stations target MainActivity with a
+     MEDIA_PLAY_FROM_SEARCH intent; the activity forwards the query to the playback
+     service session search. Labels are Lithuanian "Groti <Station>" resources. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="play_lietus"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_lietus_short"
+        android:shortcutLongLabel="@string/shortcut_lietus_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Lietus" />
+            <extra android:name="query" android:value="Lietus" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_m1"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_m1_short"
+        android:shortcutLongLabel="@string/shortcut_m1_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="M-1" />
+            <extra android:name="query" android:value="M-1" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_rc"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_rc_short"
+        android:shortcutLongLabel="@string/shortcut_rc_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Radiocentras" />
+            <extra android:name="query" android:value="Radiocentras" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_relax"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_relax_short"
+        android:shortcutLongLabel="@string/shortcut_relax_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Relax FM" />
+            <extra android:name="query" android:value="Relax FM" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_goldfm"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_goldfm_short"
+        android:shortcutLongLabel="@string/shortcut_goldfm_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Gold FM" />
+            <extra android:name="query" android:value="Gold FM" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_plus"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_plus_short"
+        android:shortcutLongLabel="@string/shortcut_plus_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="M-1 Plius" />
+            <extra android:name="query" android:value="M-1 Plius" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_zip"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_zip_short"
+        android:shortcutLongLabel="@string/shortcut_zip_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="ZIP FM" />
+            <extra android:name="query" android:value="ZIP FM" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_powerhit"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_powerhit_short"
+        android:shortcutLongLabel="@string/shortcut_powerhit_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Power Hit Radio" />
+            <extra android:name="query" android:value="Power Hit Radio" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_ehr"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_ehr_short"
+        android:shortcutLongLabel="@string/shortcut_ehr_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="European Hit Radio" />
+            <extra android:name="query" android:value="European Hit Radio" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_rock"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_rock_short"
+        android:shortcutLongLabel="@string/shortcut_rock_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Rock FM" />
+            <extra android:name="query" android:value="Rock FM" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="play_powerhitgold"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_powerhitgold_short"
+        android:shortcutLongLabel="@string/shortcut_powerhitgold_long">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="lt.radijas.tv"
+            android:targetClass="lt.radijas.tv.MainActivity">
+            <extra android:name="android.intent.extra.TEXT" android:value="Power Hit Radio Gold" />
+            <extra android:name="query" android:value="Power Hit Radio Gold" />
+        </intent>
+    </shortcut>
+</shortcuts>

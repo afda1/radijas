@@ -1,19 +1,24 @@
 package lt.radijas.tv.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,34 +26,37 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.tv.material3.MaterialTheme
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import lt.radijas.tv.data.model.RadioStation
 
 /**
- * The screen's single focus zone: one horizontal row of stations.
- *
- * Focus never wraps and never leaves the row: [LazyRow]'s default one-dimensional search stops at
- * the first and last tile, and there is nothing above or below the row to move into.
- *
- * Keeping the focused tile visible is left to Compose: focusing a tile inside a lazy list already
- * animates the list until the tile sits in view. Scrolling again from `onFocusChanged` would fight
- * that animation, so this composable only performs the one scroll Compose cannot infer - the
- * initial jump to an off-screen playing station.
+ * Transient bottom dial strip: channel-badged tiles with brand glow and
+ * 180ms-debounced focus-to-tune. Melts away (AnimatedVisibility) when hidden;
+ * when visible it is the screen's single focus zone.
  */
 @Composable
 fun StationShelf(
@@ -56,17 +64,18 @@ fun StationShelf(
     playingId: String?,
     onSelect: (RadioStation) -> Unit,
     modifier: Modifier = Modifier,
-    // Hoisted so a test can observe the row's scroll position; production call sites keep the
-    // default and never share the state.
     listState: LazyListState = rememberLazyListState(),
-    // Remembers which tile was left when focus goes up to the screen-off control.
     focusState: ShelfFocusState? = null,
-    screenOffFocusRequester: FocusRequester? = null
+    screenOffFocusRequester: FocusRequester? = null,
+    visible: Boolean = true,
+    focusToTune: Boolean = true,
+    onFocusedStation: (RadioStation) -> Unit = {},
+    onPrewarm: (RadioStation) -> Unit = {},
+    isScreenOffControlFocused: Boolean = false,
 ) {
     val focusRequesters = remember(stations) {
         stations.associate { station -> station.id to FocusRequester() }
     }
-    // Return directly to a visible tile; only scroll when it is no longer composed.
     var lastFocusedId by remember(stations) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     SideEffect {
@@ -79,101 +88,192 @@ fun StationShelf(
                         listState.scrollToItem(index)
                         withFrameNanos { }
                     }
-                    focusRequesters[id]?.requestFocus()
+                    try { focusRequesters[id]?.requestFocus() } catch (e: IllegalStateException) { /* not yet attached */ }
                 }
             }
         }
     }
 
-    // One-shot: the shelf reveals the playing station once, when that station first becomes
-    // known, and never moves again on its own. Selection, status ticks and recomposition all
-    // leave the row where the user put it.
     var hasRevealed by remember(stations) { mutableStateOf(false) }
 
-    // Keyed on `playingId` as well as the station list *because* the id can arrive late: launch
-    // resolves the station after the first composition, so the first run of this effect has no
-    // id to reveal. It has to run again when the id appears - and the flag stops every later run.
-    // (`playingId` intentionally does not drive a scroll on selection: the user's focus is
-    // already on the tile they pressed, and scrolling would fight Compose's own
-    // bring-into-view animation, which the user saw as the carousel jumping and distorting.)
+    // External tunes (CH±, digits, BACK, voice, notification, blind screen-off)
+    // change playingId without tile focus: keep lastFocusedId synced AND when the
+    // dial is already visible (and focus isn't on the screen-off pill), scroll &
+    // move focus to the newly playing tile so D-pad doesn't stay stranded.
+    LaunchedEffect(playingId) {
+        val id = playingId ?: return@LaunchedEffect
+        val changed = lastFocusedId != id
+        lastFocusedId = id
+        if (changed && focusToTune && hasRevealed && visible && !isScreenOffControlFocused) {
+            val idx = stations.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
+                    listState.scrollToItem(idx)
+                    withFrameNanos { }
+                }
+                try { focusRequesters[id]?.requestFocus() } catch (e: IllegalStateException) { }
+            }
+        }
+    }
+
     LaunchedEffect(stations, playingId) {
         if (hasRevealed) return@LaunchedEffect
         val revealId = playingId ?: return@LaunchedEffect
         val revealIndex = stations.indexOfFirst { it.id == revealId }
         if (revealIndex < 0) return@LaunchedEffect
-        // LazyRow only composes on-screen items, so a bare requestFocus on an off-screen
-        // station (m1 at launch) would silently fail. Scroll first, then wait for the
-        // scrolled-to tile to be composed and attached to its FocusRequester.
         listState.scrollToItem(revealIndex)
         withFrameNanos { }
-        focusRequesters[revealId]?.requestFocus()
+        try { focusRequesters[revealId]?.requestFocus() } catch (e: IllegalStateException) { /* not yet attached */ }
         hasRevealed = true
     }
 
-    val pageBackground = MaterialTheme.colorScheme.background
-    Column(modifier = modifier) {
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth().drawWithContent {
-            drawContent()
-            // Fade only at physical edges, never over the safe-area focused card.
-            val edge = 28.dp.toPx()
-            if (listState.canScrollBackward) drawRect(
-                brush = Brush.horizontalGradient(listOf(pageBackground, Color.Transparent), endX = edge),
-                size = Size(edge, size.height)
-            )
-            if (listState.canScrollForward) drawRect(
-                brush = Brush.horizontalGradient(listOf(Color.Transparent, pageBackground), startX = size.width - edge, endX = size.width),
-                topLeft = Offset(size.width - edge, 0f), size = Size(edge, size.height)
-            )
-        },
-        // Content inset, not a clipped viewport: cards now scroll through the safe margins.
-        // 8 dp vertical head-room clears the full 6 % focused scale (~6.24 dp).
-        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        items(stations, key = { station -> station.id }) { station ->
-            // Kept stable per tile: an inline lambda would be a new object on every
-            // recomposition (and there is now one per status tick), which would make every
-            // tile recompose and lose its focus state.
-            val select = remember(station, onSelect) { { onSelect(station) } }
-            StationTile(
-                station = station,
-                focusRequester = focusRequesters.getValue(station.id),
-                onSelect = select,
-                isPlaying = station.id == playingId,
-                onFocused = { lastFocusedId = station.id },
-                upFocusRequester = screenOffFocusRequester
-            )
+    // Focus-to-tune: settle 180ms on a tile, then tune. OK still selects immediately
+    // via Surface onClick; debounceJob cancels when focus moves again.
+    var debounceJob by remember { mutableStateOf<Job?>(null) }
+    val onTileFocused: (RadioStation) -> Unit = remember(focusToTune, onFocusedStation, onSelect, playingId, onPrewarm) {
+        { station ->
+            lastFocusedId = station.id
+            onFocusedStation(station)
+            onPrewarm(station)
+            debounceJob?.cancel()
+            if (focusToTune && station.id != playingId) {
+                debounceJob = scope.launch {
+                    delay(FOCUS_TUNE_DEBOUNCE_MS)
+                    onSelect(station)
+                }
+            }
         }
     }
-    Spacer(Modifier.height(8.dp))
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 48.dp)
-            .height(3.dp)
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
-            .testTag("shelf-position-bar")
+    val onTileFocusLost: () -> Unit = remember {
+        {
+            debounceJob?.cancel()
+            debounceJob = null
+        }
+    }
+    // Cancel pending tune when dial melts away; restore focus when it reappears
+    // to the PLAYING station (never stale lastFocused) — unless focus is on the
+    // screen-off pill, where stealing it back would eat the OK KeyUp after idle.
+    var previousVisible by remember { mutableStateOf(visible) }
+    LaunchedEffect(visible, isScreenOffControlFocused) {
+        val wasVisible = previousVisible
+        previousVisible = visible
+        if (!visible) {
+            debounceJob?.cancel()
+            debounceJob = null
+        } else if (!isScreenOffControlFocused && !wasVisible) {
+            val targetId = playingId ?: lastFocusedId
+            val idx = targetId?.let { id -> stations.indexOfFirst { it.id == id } } ?: -1
+            if (targetId != null && idx >= 0) {
+                if (listState.layoutInfo.visibleItemsInfo.none { it.index == idx }) {
+                    listState.scrollToItem(idx)
+                    withFrameNanos { }
+                }
+                try { focusRequesters[targetId]?.requestFocus() } catch (e: IllegalStateException) { }
+            }
+        }
+    }
+
+    val pageBackground = MaterialTheme.colorScheme.background
+    // Kept composed when hidden (alpha/translation only) so FocusRequesters never
+    // detach: Down from the screen-off pill can never crash. canFocus=false while
+    // hidden keeps the invisible dial out of D-pad traversal.
+    Box(
+        modifier = modifier
+            .alpha(if (visible) 1f else 0f)
+            .graphicsLayer { translationY = if (visible) 0f else 60f }
     ) {
-        val info = listState.layoutInfo
-        val total = info.totalItemsCount.coerceAtLeast(1)
-        val visible = info.visibleItemsInfo
-        val thumbFraction = if (visible.isEmpty()) 1f else (visible.size.toFloat() / total.toFloat()).coerceIn(0.04f, 1f)
-        val startFraction = if (visible.isEmpty()) 0f else (visible.first().offset.toFloat() / total.toFloat()).coerceIn(0f, 1f - thumbFraction)
-        // visibleItemsInfo.offset is in px within the viewport; index/total is the stable mapping.
-        val firstIndexFraction = if (visible.isEmpty()) 0f else (visible.first().index.toFloat() / total.toFloat()).coerceIn(0f, 1f - thumbFraction)
-        @Suppress("UNUSED_EXPRESSION") startFraction
+        Column {
+            LazyRow(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().drawWithContent {
+                    drawContent()
+                    val edge = 28.dp.toPx()
+                    if (listState.canScrollBackward) drawRect(
+                        brush = Brush.horizontalGradient(listOf(pageBackground, Color.Transparent), endX = edge),
+                        size = Size(edge, size.height)
+                    )
+                    if (listState.canScrollForward) drawRect(
+                        brush = Brush.horizontalGradient(listOf(Color.Transparent, pageBackground), startX = size.width - edge, endX = size.width),
+                        topLeft = Offset(size.width - edge, 0f), size = Size(edge, size.height)
+                    )
+                },
+                contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(stations, key = { station -> station.id }) { station ->
+                    val select = remember(station, onSelect) { { onSelect(station) } }
+                    StationTile(
+                        station = station,
+                        focusRequester = focusRequesters.getValue(station.id),
+                        onSelect = select,
+                        isPlaying = station.id == playingId,
+                        onFocused = { onTileFocused(station) },
+                        onFocusLost = onTileFocusLost,
+                        upFocusRequester = screenOffFocusRequester)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 48.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+                    .testTag("shelf-position-bar")
+            ) {
+                val info = listState.layoutInfo
+                val total = info.totalItemsCount.coerceAtLeast(1)
+                val vis = info.visibleItemsInfo
+                val thumbFraction = (4f / total.toFloat()).coerceIn(0.04f, 1f)
+                val itemStepPx = vis.firstOrNull()?.size?.toFloat() ?: 0f
+                val scrollFraction = if (vis.isEmpty() || itemStepPx <= 0) {
+                    if (vis.isEmpty()) 0f else vis.first().index.toFloat() / total.toFloat()
+                } else {
+                    val first = vis.first()
+                    ((first.index + (-first.offset.toFloat() / itemStepPx).coerceIn(0f, 1f)) / total.toFloat())
+                }
+                val firstIndexFraction = scrollFraction.coerceIn(0f, 1f - thumbFraction)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 0.dp)
+                        .offset(x = maxWidth * firstIndexFraction)
+                        .fillMaxWidth(thumbFraction)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f))
+                )
+            }
+        }
+    }
+}
+
+/** Transient TV channel banner: "6 · Lietus" pill, shown for [CHANNEL_BANNER_MS]. */
+@Composable
+internal fun ChannelBanner(
+    text: String?,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = text != null,
+        enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 3 },
+        exit = fadeOut(tween(200)),
+        modifier = modifier,
+    ) {
         Box(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = maxWidth * firstIndexFraction)
-                .fillMaxWidth(thumbFraction)
-                .height(3.dp)
                 .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f))
-        )
-    }
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .testTag("channel-banner")
+        ) {
+            Text(
+                text = text.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1
+            )
+        }
     }
 }
