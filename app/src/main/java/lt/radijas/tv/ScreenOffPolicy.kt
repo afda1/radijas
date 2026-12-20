@@ -37,9 +37,9 @@ internal enum class ScreenOffAction {
     TOGGLE_SCREEN_OFF
 }
 
-/** Keys that toggle screen-off directly (red key / menu key on TV remotes). */
+/** Keys that toggle screen-off directly (red key on TV remotes; Menu key stays untouched). */
 internal fun isScreenOffToggleKey(keyCode: Int): Boolean =
-    keyCode == KeyEvent.KEYCODE_PROG_RED || keyCode == KeyEvent.KEYCODE_MENU
+    keyCode == KeyEvent.KEYCODE_PROG_RED
 
 /** Blind tuning keys that must work in screen-off mode without waking the display. */
 internal fun isBlindTuneKey(keyCode: Int): Boolean =

@@ -25,9 +25,9 @@ Pirmiausia savo tėvams, kad galėtų įsijungti radiją televizoriuje nesukdami
 ## Ką gali?
 
 - Įjungus iškart groja paskutinę klausytą stotį (pirmą kartą pasileidžia Lietus).
-- 11 lietuviškų stočių abėcėlės tvarka, kiekviena su savo spalvos apšvietimu. Stotis pasirenki pulto rodyklėmis ir įjungi su OK, taip pat veikia `CH+` / `CH-` arba `Back` grįžimui į ankstesnę stotį.
+- 11 lietuviškų stočių abėcėlės tvarka, kiekviena su savo spalvos apšvietimu. Stotis pasirenki pulto rodyklėmis ir įjungi su OK, taip pat veikia `CH+` / `CH-`.
 - Perjungiant stotis garsas švelniai susilieja vietoj staigaus nukirtimo, o stočių garsumas suvienodintas, kad tyli stotis staiga nepereitų į per garsią.
-- Paspaudus Home radijas toliau groja fone, valdomas per Google TV kortelę, pranešimą (ankstesnė, kita, stabdyti) arba balso paiešką. Grįžus į programėlę grojimas tęsiasi be pertrūkio.
+- Paspaudus `Back` arba `Home`, radijas tvarkingai išsijungia, kad neliktų groti fone. Grįžus į programėlę vėl iškart pasileidžia paskutinė stotis.
 - Nutrūkus internetui automatiškai bando prisijungti iš naujo.
 - Ekrane matosi dabartinė daina, gyva garso banga, laikas, pilna lietuviška data ir visada matoma stočių juosta.
 - Užtemdytas ekranas: galima įjungti mygtuku arba jis įsijungia pats po 5 min. neaktyvumo. Grynai juodame fone apačioje kairėje rodoma stotis ir daina, o dešinėje laikrodis su pilna data. Tekstai kas minutę šiek tiek pasislenka OLED apsaugai. Garso mygtukai ir `CH+` / `CH-` veikia neatjungiant tamsaus režimo, o kiti mygtukai grąžina vaizdą. Tai juodas vaizdas, ne fizinis ekrano išjungimas.

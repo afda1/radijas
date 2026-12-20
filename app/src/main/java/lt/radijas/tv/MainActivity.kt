@@ -156,18 +156,13 @@ class MainActivity : ComponentActivity() {
                     delay(AUTO_SCREEN_OFF_MS)
                     screenOff = true
                 }
-                BackHandler(enabled = screenOff) { screenOff = false }
-                BackHandler(enabled = !screenOff && previousHistory.previousStationId != null && previousHistory.previousStationId != currentStation?.id) {
-                    val prevId = previousHistory.consume()
-                    val prev = prevId?.let { id -> repository.stations.firstOrNull { it.id == id } }
-                    if (prev != null && prev.id != currentStation?.id) {
-                        restartSilenceClock()
-                        currentStation = prev
-                        repository.setLastStationId(prev.id)
-                        playerManager.playStation(prev)
-                        showChannelBanner(prev)
+                LaunchedEffect(status) {
+                    // If playback fails while dimmed, wake the screen so the viewer sees the error.
+                    if (status == lt.radijas.tv.ui.PlayerStatus.NO_CONNECTION) {
+                        screenOff = false
                     }
                 }
+                BackHandler(enabled = screenOff) { screenOff = false }
                 Box(Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
@@ -240,6 +235,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        screenOff = false
         // Tapping the playback notification only brings the app forward. The stream is already
         // playing (the notification exists because of it), so replaying the last station would
         // audibly restart and rebuffer it - and blank the now-playing line.
@@ -267,6 +263,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isResumed = true
+        screenOff = false
         interactionGeneration++
     }
 
@@ -283,9 +280,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Tuner Light: radio keeps playing under the TV launcher on Home.
-        // Stopping is explicit only (notification Stabdyti / STOP / finishing).
-        Log.d("RadioLeave", "User leave callback: keep playing (background)")
+        // Home stops the radio cleanly so older users are never stuck with audio they can't turn off.
+        Log.d("RadioLeave", "User leave callback: stopping playback")
+        playerManager.stop()
     }
 
     /**
@@ -427,12 +424,9 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         bannerHandler.removeCallbacksAndMessages(null)
         dialHandler.removeCallbacksAndMessages(null)
-        // No stop() on finishing: second BACK / Home keeps background playback
-        // (FGS + notification "Stabdyti" is the explicit stop).
-        // Released even when the system destroys the activity without finishing (the screensaver
-        // and background flows where playback is meant to continue): the controller, its listener
-        // and this activity's Context would otherwise outlive the activity for as long as the
-        // service plays.
+        if (isFinishing) {
+            playerManager.stop()
+        }
         playerManager.release()
         super.onDestroy()
     }

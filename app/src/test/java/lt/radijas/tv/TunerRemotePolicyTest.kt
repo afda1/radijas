@@ -83,11 +83,15 @@ class TunerRemotePolicyTest {
         )
         assertEquals(
             ScreenOffAction.CONSUME,
-            screenOffAction(KeyEvent.ACTION_UP, true, KeyEvent.KEYCODE_MENU),
+            screenOffAction(KeyEvent.ACTION_UP, true, KeyEvent.KEYCODE_PROG_RED),
         )
-        // Lit toggle is handled by the same single-source policy (dispatch toggles).
+        // Lit toggle is handled by PROG_RED only; MENU stays untouched so TV menu doesn't blank the screen.
         assertEquals(
             ScreenOffAction.TOGGLE_SCREEN_OFF,
+            screenOffAction(KeyEvent.ACTION_DOWN, false, KeyEvent.KEYCODE_PROG_RED),
+        )
+        assertEquals(
+            ScreenOffAction.PASS,
             screenOffAction(KeyEvent.ACTION_DOWN, false, KeyEvent.KEYCODE_MENU),
         )
     }

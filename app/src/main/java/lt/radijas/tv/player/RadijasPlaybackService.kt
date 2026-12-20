@@ -395,6 +395,7 @@ class RadijasPlaybackService : MediaLibraryService() {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady) {
+                cancelCrossfade()
                 if (retryJob?.isActive == true) {
                     Log.d(TAG, "Reconnect cancelled - playWhenReady=false (reason=$reason)")
                 }
@@ -594,6 +595,7 @@ class RadijasPlaybackService : MediaLibraryService() {
         // P0-2: ALWAYS cancel an in-flight crossfade first — even a same-station
         // re-tune (A -> B -> A zapping) must stop the standby before it can cut over.
         cancelCrossfade()
+        repository.setLastStationId(station.id)
         lastRequestedItem = station.toMediaItem(this)
         retryJob?.cancel()
         retryAttempt = 0
@@ -935,10 +937,8 @@ class RadijasPlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!player.playWhenReady || player.mediaItemCount == 0) {
-            player.pause()
-            stopSelf()
-        }
+        stopPlayback()
+        stopSelf()
     }
 
     override fun onDestroy() {

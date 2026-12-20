@@ -187,6 +187,7 @@ class RadioPlayerManager(private val context: Context) {
         // Cleared synchronously, before any player call: the hero must drop the previous
         // station's song the moment the user switches, not when the new stream finally talks.
         TrackTitleState.clear()
+        _currentMediaId.value = station.id
         _playWhenReady.value = true
         val c = controller
         if (c == null) {
@@ -306,7 +307,7 @@ class RadioPlayerManager(private val context: Context) {
     }
 
     fun retry() {
-        val station = currentStation
+        val station = currentStation ?: pendingEnsureStation ?: pendingStation
         if (station == null) {
             Log.d(TAG, "Retry ignored - no station selected yet")
             return

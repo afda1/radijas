@@ -62,19 +62,23 @@ internal class TunerForwardingPlayer(
     override fun seekToPreviousMediaItem() = onTunePrevious()
 
     override fun isCommandAvailable(command: Int): Boolean =
-        command == Player.COMMAND_SEEK_TO_NEXT ||
+        ((command == Player.COMMAND_SEEK_TO_NEXT ||
             command == Player.COMMAND_SEEK_TO_PREVIOUS ||
             command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
-            command == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ||
+            command == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) &&
+            currentMediaItem != null) ||
             super.isCommandAvailable(command)
 
-    override fun getAvailableCommands(): Player.Commands =
-        super.getAvailableCommands().buildUpon()
+    override fun getAvailableCommands(): Player.Commands {
+        val base = super.getAvailableCommands()
+        if (currentMediaItem == null) return base
+        return base.buildUpon()
             .add(Player.COMMAND_SEEK_TO_NEXT)
             .add(Player.COMMAND_SEEK_TO_PREVIOUS)
             .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
             .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             .build()
+    }
 
     // setMediaItem(s) for known stations are routed via the TUNE session command
     // (RadioPlayerManager); direct delegate calls fall through to the slot player.
