@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -326,6 +327,12 @@ private fun ScreenOffControl(onClick: () -> Unit, onNavigateDown: () -> Unit, fo
                 onFocusChanged(focusState.isFocused)
             }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .focusProperties {
+                up = FocusRequester.Cancel
+                left = FocusRequester.Cancel
+                right = FocusRequester.Cancel
+                down = FocusRequester.Cancel
+            }
             .focusable()
             .semantics(mergeDescendants = true) {
                 role = Role.Button
@@ -335,19 +342,23 @@ private fun ScreenOffControl(onClick: () -> Unit, onNavigateDown: () -> Unit, fo
                 }
             }
             .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown &&
-                    event.nativeKeyEvent.repeatCount == 0 &&
-                    event.key == Key.DirectionDown
-                ) {
-                    onNavigateDown()
-                    true
-                } else if (event.type == KeyEventType.KeyUp &&
-                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
-                ) {
-                    onClick()
-                    true
-                } else {
-                    false
+                when (event.key) {
+                    Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight -> true
+                    Key.DirectionDown -> {
+                        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                            onNavigateDown()
+                        }
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        if (event.type == KeyEventType.KeyUp) {
+                            onClick()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
                 }
             }
             .clip(CircleShape)

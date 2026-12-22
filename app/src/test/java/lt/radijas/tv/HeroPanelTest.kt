@@ -348,4 +348,27 @@ class HeroPanelTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("station-tile-lietus").assertIsFocused()
     }
+
+    @Test
+    fun `up left and right on screen-off control keep focus trapped on it`() {
+        composeTestRule.setContent {
+            RadijasTheme(stationId = station.id) {
+                Box(Modifier.requiredSize(960.dp, 540.dp)) {
+                    NowPlayingScreen(
+                        uiState = NowPlayingUiState(station = station, status = PlayerStatus.PLAYING),
+                        stations = stations,
+                        onSelect = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithTag("station-tile-lietus").assertIsFocused()
+        composeTestRule.onNodeWithTag("station-tile-lietus").performKeyInput { pressKey(Key.DirectionUp) }
+        composeTestRule.onNodeWithTag("screen-off-button").assertIsFocused()
+
+        listOf(Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight).forEach { key ->
+            composeTestRule.onNodeWithTag("screen-off-button").performKeyInput { pressKey(key) }
+            composeTestRule.onNodeWithTag("screen-off-button").assertIsFocused()
+        }
+    }
 }

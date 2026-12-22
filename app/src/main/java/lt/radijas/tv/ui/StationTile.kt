@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -90,6 +93,8 @@ fun StationTile(
     onFocused: () -> Unit = {},
     onFocusLost: () -> Unit = {},
     upFocusRequester: FocusRequester? = null,
+    isFirst: Boolean = false,
+    isLast: Boolean = false,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val colors = remember(station.id) { stationScheme(station.id) }
@@ -138,6 +143,17 @@ fun StationTile(
             }
             .focusProperties {
                 if (upFocusRequester != null) up = upFocusRequester
+                down = FocusRequester.Cancel
+                if (isFirst) left = FocusRequester.Cancel
+                if (isLast) right = FocusRequester.Cancel
+            }
+            .onKeyEvent { event ->
+                when (event.key) {
+                    Key.DirectionDown -> true
+                    Key.DirectionLeft -> isFirst
+                    Key.DirectionRight -> isLast
+                    else -> false
+                }
             }
             .testTag("station-tile-${station.id}")
             .semanticsTile(isPlaying, playingLabel),

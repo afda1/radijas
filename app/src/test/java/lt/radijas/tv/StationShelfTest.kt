@@ -1,11 +1,14 @@
 package lt.radijas.tv
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,11 +25,16 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import lt.radijas.tv.data.model.RadioStation
 import lt.radijas.tv.data.repository.RadioRepository
+import lt.radijas.tv.ui.NowPlayingScreen
+import lt.radijas.tv.ui.NowPlayingUiState
+import lt.radijas.tv.ui.PlayerStatus
 import lt.radijas.tv.ui.StationShelf
 import lt.radijas.tv.ui.StationTile
+import lt.radijas.tv.ui.theme.RadijasTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -332,5 +340,38 @@ class StationShelfTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+    }
+
+    @Test
+    fun `down on any tile keeps focus and left-right still work immediately`() {
+        val middle = stations.first { it.id == "m1" }
+        composeTestRule.setContent {
+            RadijasTheme(stationId = middle.id) {
+                Box(Modifier.requiredSize(960.dp, 540.dp)) {
+                    NowPlayingScreen(
+                        uiState = NowPlayingUiState(station = middle, status = PlayerStatus.PLAYING),
+                        stations = stations,
+                        onSelect = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithTag("station-tile-m1").assertIsFocused()
+        repeat(3) {
+            composeTestRule.onNodeWithTag("station-tile-m1").performKeyInput { pressKey(Key.DirectionDown) }
+            composeTestRule.onNodeWithTag("station-tile-m1").assertIsFocused()
+        }
+        composeTestRule.onNodeWithTag("station-tile-m1").performKeyInput { pressKey(Key.DirectionRight) }
+        composeTestRule.onNodeWithTag("station-tile-plus").assertIsFocused()
+    }
+
+    @Test
+    fun `right at last station keeps focus`() {
+        composeTestRule.setContent { StationShelf(stations, playingId = "zip", onSelect = {}, focusToTune = false) }
+        composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+        repeat(2) {
+            composeTestRule.onNodeWithTag("station-tile-zip").performKeyInput { pressKey(Key.DirectionRight) }
+            composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+        }
     }
 }

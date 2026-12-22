@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -267,7 +267,7 @@ fun StationShelf(
                 contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(stations, key = { station -> station.id }, contentType = { "station-tile" }) { station ->
+                itemsIndexed(stations, key = { _, station -> station.id }, contentType = { _, _ -> "station-tile" }) { index, station ->
                     val select = remember(station, onSelect) { { onSelect(station) } }
                     val focused = remember(station, onTileFocused) { { onTileFocused(station) } }
                     StationTile(
@@ -277,7 +277,9 @@ fun StationShelf(
                         isPlaying = station.id == playingId,
                         onFocused = focused,
                         onFocusLost = onTileFocusLost,
-                        upFocusRequester = screenOffFocusRequester
+                        upFocusRequester = screenOffFocusRequester,
+                        isFirst = index == 0,
+                        isLast = index == stations.lastIndex
                     )
                 }
             }
