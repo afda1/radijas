@@ -12,8 +12,8 @@ android {
     applicationId = "lt.radijas.tv"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "0.1.0"
+    versionCode = 2
+    versionName = "2.0.0"
 
     buildConfigField("String", "MEDIA3_VERSION", "\"${libs.versions.media3.get()}\"")
     buildConfigField("String", "KOTLIN_VERSION", "\"${libs.versions.kotlin.get()}\"")

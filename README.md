@@ -45,7 +45,9 @@ Sukurta su Kotlin, Jetpack Compose for TV ir Media3 / ExoPlayer. Grojimo pagrind
 
 ## Įdiegimas
 
-Išleisto APK kol kas nėra, jį paskelbus jis atsiras [GitHub Releases](https://github.com/afda1/radijas/releases). Programėlei reikia Android TV ir interneto ryšio.
+Naujausią APK galima parsisiųsti iš [GitHub Releases](https://github.com/afda1/radijas/releases). Programėlei reikia Android TV ir interneto ryšio.
+
+Parašo sertifikato SHA-256: `7502a11b86e6eb476158f8102b8717b74ad48a01d696276a08090aa3b82958ac`
 
 Norint susirinkti iš kodo, reikia JDK 21 ir Android SDK su `platforms;android-37.0`:
 
