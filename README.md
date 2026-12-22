@@ -1,63 +1,48 @@
 <div align="center">
 
-<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Radijas programėlės ikona" width="120">
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Radijas" width="104">
 
 # Radijas
 
-**Įjungi ir groja.**
-
-Lietuviškas radijas Android TV: vienas ekranas, 11 stočių ir jokio meniu.
+Lietuviško radijo programėlė Android TV, padaryta tėvams: atidarai ir iškart groja.
 
 </div>
 
-<img src="docs/screenshots/current/lietus.png" alt="Radijas Android TV ekrane: groja Lietus, matoma daina, laikas su pilna data, garso banga ir stočių juosta" width="100%">
+<img src="docs/screenshots/current/lietus.png" alt="Groja Lietus: matoma daina, laikas su data, garso banga ir stočių juosta" width="100%">
 
-| Gold FM | Pasirinktas mygtukas „Patamsinti ekraną“ | Užtemdytas ekranas |
+| Gold FM | Mygtukas „Patamsinti ekraną“ | Užtemdytas ekranas |
 |---|---|---|
-| <img src="docs/screenshots/current/gold-fm.png" alt="Gold FM groja su šiltu auksiniu fonu, dabartiniu laiku ir pilna data" width="100%"> | <img src="docs/screenshots/current/screen-control.png" alt="Pultu pasirinktas mygtukas Patamsinti ekraną, grojanti Lietus plytelė pažymėta taškeliu" width="100%"> | <img src="docs/screenshots/current/screen-off.png" alt="Užtemdytas ekranas grynai juodame fone: apačioje kairėje stotis ir daina, dešinėje laikrodis su pilna data" width="100%"> |
+| <img src="docs/screenshots/current/gold-fm.png" alt="Gold FM ekranas" width="100%"> | <img src="docs/screenshots/current/screen-control.png" alt="Pasirinktas mygtukas Patamsinti ekraną" width="100%"> | <img src="docs/screenshots/current/screen-off.png" alt="Užtemdytas juodas ekranas su stotimi, daina ir laikrodžiu" width="100%"> |
 
-Nuotraukos padarytos tiesiai iš programėlės Compose UI (1920×1080).
+## Kaip veikia
 
-## Kam tai skirta?
+Paleidus iškart pradeda groti paskutinė klausyta stotis (pirmą kartą – Lietus). Ekrane yra visos 11 lietuviškų stočių abėcėlės tvarka, dainos pavadinimas, laikrodis su pilna data ir garso banga.
 
-Pirmiausia savo tėvams, kad galėtų įsijungti radiją televizoriuje nesukdami galvos dėl paskyrų, meniu ar nustatymų. Ir visiems kitiems, kam tiesiog norisi muzikos fone.
+- Rodyklės slenka per stočių juostą, o `OK` įjungia pasirinktą stotį. Taip pat veikia `CH+` ir `CH-`.
+- Perjungiant stotis garsas švelniai pereina į naują srautą, o garsumo ribotuvas neleidžia vienai stočiai rėkti garsiau už kitas.
+- Paspaudus `Back` arba `Home`, radijas sustoja, kad neliktų groti fone. Vėl atidarius programėlę, grojimas pasileidžia pats.
+- Dingus internetui programėlė pati bando prisijungti iš naujo.
+- Po 5 minučių neaktyvumo ekranas užtemsta (galima užtemdyti ir ranka). Ant juodo fono apačioje lieka tik prigesinta stotis, daina ir laikrodis, kurie kas minutę šiek tiek pasislenka dėl OLED. Šiame režime `CH+`/`CH-` ir garsas veikia nepažadinant ekrano, bet koks kitas mygtukas grąžina vaizdą. Tai juodas vaizdas, ne fizinis televizoriaus išjungimas.
 
-## Ką gali?
-
-- Įjungus iškart groja paskutinę klausytą stotį (pirmą kartą pasileidžia Lietus).
-- 11 lietuviškų stočių abėcėlės tvarka, kiekviena su savo spalvos apšvietimu. Stotis pasirenki pulto rodyklėmis ir įjungi su OK, taip pat veikia `CH+` / `CH-`.
-- Perjungiant stotis garsas švelniai susilieja vietoj staigaus nukirtimo, o stočių garsumas suvienodintas, kad tyli stotis staiga nepereitų į per garsią.
-- Paspaudus `Back` arba `Home`, radijas tvarkingai išsijungia, kad neliktų groti fone. Grįžus į programėlę vėl iškart pasileidžia paskutinė stotis.
-- Nutrūkus internetui automatiškai bando prisijungti iš naujo.
-- Ekrane matosi dabartinė daina, gyva garso banga, laikas, pilna lietuviška data ir visada matoma stočių juosta.
-- Užtemdytas ekranas: galima įjungti mygtuku arba jis įsijungia pats po 5 min. neaktyvumo. Grynai juodame fone apačioje kairėje rodoma stotis ir daina, o dešinėje laikrodis su pilna data. Tekstai kas minutę šiek tiek pasislenka OLED apsaugai. Garso mygtukai ir `CH+` / `CH-` veikia neatjungiant tamsaus režimo, o kiti mygtukai grąžina vaizdą. Tai juodas vaizdas, ne fizinis ekrano išjungimas.
-- Jokių paskyrų, reklamų ar analitikos. Radijo stočių ir metaduomenų serveriai mato įrenginio IP adresą.
-
-## Kodėl taip paprastai?
-
-Programėlė daryta televizoriui ir pultui. Vienas ekranas, didelis šriftas ir jokių nustatymų labirintų, kad iki muzikos užtektų kelių paspaudimų.
-
-## Kaip sukurta?
-
-Projektas kurtas su dirbtinio intelekto pagalba, žmogui priimant produkto ir dizaino sprendimus. Kodas, testai ir dokumentacija rašyti su DI modeliais, o pati programėlė tikrinta realiame Android TV priedėlyje.
-
-Sukurta su Kotlin, Jetpack Compose for TV ir Media3 / ExoPlayer. Grojimo pagrindas ir stočių sąrašas paremti [Fogwave](https://github.com/kalarina-bit/Fogwave).
+Programėlėje nėra paskyrų, reklamų ar sekimo. Radijo ir metaduomenų serveriai mato tik įrenginio IP adresą.
 
 ## Įdiegimas
 
-Naujausią APK galima parsisiųsti iš [GitHub Releases](https://github.com/afda1/radijas/releases). Programėlei reikia Android TV ir interneto ryšio.
+Pasirašytą APK galima parsisiųsti iš [GitHub Releases](https://github.com/afda1/radijas/releases). Reikia Android TV ir interneto.
 
 Parašo sertifikato SHA-256: `7502a11b86e6eb476158f8102b8717b74ad48a01d696276a08090aa3b82958ac`
 
-Norint susirinkti iš kodo, reikia JDK 21 ir Android SDK su `platforms;android-37.0`:
+Norint susirinkti pačiam, reikia JDK 21 ir Android SDK (`platforms;android-37.0`):
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ```
 
-Windows sistemoje naudok `gradlew.bat`. Išleidimo eiga aprašyta [RELEASING.md](RELEASING.md).
+Windows sistemoje naudok `gradlew.bat`. Išleidimo žingsniai surašyti [RELEASING.md](RELEASING.md).
 
----
+## Apie projektą
 
-Platinama pagal [GPL-3.0-only](LICENSE). Stočių pavadinimai ir ženklai priklauso jų savininkams, daugiau informacijos [NOTICE](NOTICE).
+Rašyta su Kotlin, Jetpack Compose for TV ir Media3 / ExoPlayer. Grojimo pagrindas ir stočių sąrašas paremti [Fogwave](https://github.com/kalarina-bit/Fogwave). Kodas, testai ir dokumentacija ruošti su DI pagalba, o pati programėlė tikrinta realiame Android TV priedėlyje.
+
+Platinama pagal [GPL-3.0-only](LICENSE). Stočių pavadinimai ir logotipai priklauso jų savininkams, žr. [NOTICE](NOTICE).

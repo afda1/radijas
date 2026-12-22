@@ -96,7 +96,7 @@ class ScreenshotCaptureTest {
                         uiState = NowPlayingUiState(
                             station = lietus,
                             status = PlayerStatus.PLAYING,
-                            trackTitle = "DONNY MONTELL - LEISK MYLET",
+                            trackTitle = "Donny Montell – Leisk mylėt",
                         ),
                         stations = stations,
                         onSelect = {},
@@ -107,6 +107,7 @@ class ScreenshotCaptureTest {
         }
         composeTestRule.waitForIdle()
         publishLiveBands()
+        composeTestRule.mainClock.advanceTimeBy(150L)
         composeTestRule.waitForIdle()
         save("lietus.png", composeTestRule.onRoot().captureToImage().asAndroidBitmap())
     }
@@ -124,7 +125,7 @@ class ScreenshotCaptureTest {
                         uiState = NowPlayingUiState(
                             station = goldFm,
                             status = PlayerStatus.PLAYING,
-                            trackTitle = "QUEEN - BOHEMIAN RHAPSODY",
+                            trackTitle = "Queen – Bohemian Rhapsody",
                         ),
                         stations = stations,
                         onSelect = {},
@@ -135,6 +136,7 @@ class ScreenshotCaptureTest {
         }
         composeTestRule.waitForIdle()
         publishLiveBands()
+        composeTestRule.mainClock.advanceTimeBy(150L)
         composeTestRule.waitForIdle()
         save("gold-fm.png", composeTestRule.onRoot().captureToImage().asAndroidBitmap())
     }
@@ -152,7 +154,7 @@ class ScreenshotCaptureTest {
                         uiState = NowPlayingUiState(
                             station = lietus,
                             status = PlayerStatus.PLAYING,
-                            trackTitle = "DONNY MONTELL - LEISK MYLET",
+                            trackTitle = "Donny Montell – Leisk mylėt",
                         ),
                         stations = stations,
                         onSelect = {},
@@ -166,6 +168,7 @@ class ScreenshotCaptureTest {
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeTestRule.waitForIdle()
         publishLiveBands()
+        composeTestRule.mainClock.advanceTimeBy(150L)
         composeTestRule.waitForIdle()
         save("screen-control.png", composeTestRule.onRoot().captureToImage().asAndroidBitmap())
     }
@@ -181,7 +184,7 @@ class ScreenshotCaptureTest {
                 Box(Modifier.requiredSize(960.dp, 540.dp)) {
                     ScreenOffOverlay(
                         hintVisible = false,
-                        trackTitle = "DONNY MONTELL - LEISK MYLET",
+                        trackTitle = "Donny Montell – Leisk mylėt",
                         stationName = "Lietus",
                         nowMs = { fixed },
                     )
