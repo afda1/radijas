@@ -282,6 +282,7 @@ fun StationShelf(
                     .fillMaxWidth()
                     .padding(horizontal = 48.dp)
                     .height(3.dp)
+                    .graphicsLayer { }
                     .testTag("shelf-position-bar")
             ) {
                 val radius = CornerRadius(size.height / 2f, size.height / 2f)

@@ -17,17 +17,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import lt.radijas.tv.data.model.RadioStation
 import androidx.tv.material3.MaterialTheme
+import kotlin.math.roundToInt
+import lt.radijas.tv.data.model.RadioStation
 
 /**
  * "The Tuner Light" stage: full-bleed breathing brand field (in [HeroPanel]),
- * transient channel banner, and the transient bottom dial strip.
+ * transient channel banner, and the permanent bottom dial strip.
  */
 @Composable
 fun NowPlayingScreen(
@@ -60,29 +62,35 @@ fun NowPlayingScreen(
         uiState.status == PlayerStatus.PAUSED
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Isolated backdrop RenderNode using a cached 128×128 tinted radial mask (no per-pixel shader).
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { }
+                .drawWithCache {
+                    val cx = 0.76f * size.width
+                    val cy = 0.12f * size.height
+                    val rx = 0.72f * size.width
+                    val ry = 0.56f * size.height
+                    val dstOffset = IntOffset((cx - rx).roundToInt(), (cy - ry).roundToInt())
+                    val dstSize = IntSize((rx * 2f).roundToInt(), (ry * 2f).roundToInt())
+                    val filter = ColorFilter.tint(backdropTint)
+                    val mask = CachedGlowBitmaps.backdropWash
+                    onDrawBehind {
+                        drawRect(pageBg)
+                        drawImage(
+                            image = mask,
+                            dstOffset = dstOffset,
+                            dstSize = dstSize,
+                            colorFilter = filter,
+                            filterQuality = FilterQuality.Medium
+                        )
+                    }
+                }
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithCache {
-                    val center = Offset(0.76f * size.width, 0.12f * size.height)
-                    val radiusX = 0.72f * size.width
-                    val radiusY = 0.56f * size.height
-                    val wash = Brush.radialGradient(
-                        colors = listOf(
-                            backdropTint.copy(alpha = 0.14f),
-                            backdropTint.copy(alpha = 0.05f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = radiusX
-                    )
-                    onDrawBehind {
-                        drawRect(pageBg)
-                        scale(scaleX = 1f, scaleY = radiusY / radiusX, pivot = center) {
-                            drawCircle(brush = wash, radius = radiusX, center = center)
-                        }
-                    }
-                }
                 .padding(vertical = 27.dp)
         ) {
             HeroPanel(

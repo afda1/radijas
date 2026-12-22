@@ -4,7 +4,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -34,6 +33,12 @@ internal class PcmSpectrumAnalyzer {
     }
     private val bitRev = IntArray(FFT_SIZE) { i ->
         Integer.reverse(i) ushr (32 - FFT_BITS)
+    }
+    private val stageCos = DoubleArray(FFT_BITS) { stage ->
+        cos(-2.0 * PI / (1 shl (stage + 1)))
+    }
+    private val stageSin = DoubleArray(FFT_BITS) { stage ->
+        sin(-2.0 * PI / (1 shl (stage + 1)))
     }
 
     fun measureBands(
@@ -100,13 +105,13 @@ internal class PcmSpectrumAnalyzer {
     }
 
     private fun runFft() {
-        // Iterative in-place Cooley-Tukey Radix-2 FFT.
+        // Iterative in-place Cooley-Tukey Radix-2 FFT with precomputed twiddle steps.
+        var stage = 0
         var halfStep = 1
         while (halfStep < FFT_SIZE) {
             val step = halfStep shl 1
-            val angleStep = -2.0 * PI / step
-            val wStepReal = cos(angleStep)
-            val wStepImag = sin(angleStep)
+            val wStepReal = stageCos[stage]
+            val wStepImag = stageSin[stage]
             for (group in 0 until FFT_SIZE step step) {
                 var wReal = 1.0
                 var wImag = 0.0
@@ -125,6 +130,7 @@ internal class PcmSpectrumAnalyzer {
                 }
             }
             halfStep = step
+            stage++
         }
     }
 
@@ -133,7 +139,9 @@ internal class PcmSpectrumAnalyzer {
         var peak = 0.0
         var count = 0
         for (bin in fromBin..toBin) {
-            val mag = hypot(real[bin], imag[bin]) / norm
+            val r = real[bin]
+            val im = imag[bin]
+            val mag = sqrt(r * r + im * im) / norm
             sqSum += mag * mag
             if (mag > peak) peak = mag
             count++

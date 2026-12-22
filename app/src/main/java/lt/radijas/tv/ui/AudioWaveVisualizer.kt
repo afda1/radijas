@@ -12,12 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import lt.radijas.tv.player.AudioLevelState
 
-private const val WAVE_STEPS = 48
+private const val WAVE_STEPS = 36
 private const val FRESH_TIMEOUT_MS = 400L
 private const val FRAME_INTERVAL_MS = 33L
 
@@ -40,64 +40,38 @@ private fun stepAsymmetric(current: Float, target: Float, attack: Float, release
     return (current + (target - current) * alpha).coerceIn(0f, 1f)
 }
 
-private fun buildWavePath(
-    linePath: Path,
-    ribbonPath: Path?,
+/**
+ * Builds a simple open polyline path (no quadratic curves, no closed concave fill) so Skia
+ * renders it directly on the GPU without generating CPU `SW Path Mask` textures every frame.
+ */
+private fun buildWavePolyline(
+    path: Path,
     width: Float,
     height: Float,
     cycles: Float,
     phase: Float,
     amplitude: Float
 ) {
-    linePath.reset()
-    ribbonPath?.reset()
+    path.reset()
     if (width <= 0f || height <= 0f) return
-
     val midY = height * 0.5f
-    var prevX = 0f
-    var prevY = midY
-    linePath.moveTo(0f, midY)
-    ribbonPath?.moveTo(0f, midY)
-
-    for (step in 1..WAVE_STEPS) {
+    val twoPiCycles = cycles * 2f * PI.toFloat()
+    path.moveTo(0f, midY)
+    for (step in 1 until WAVE_STEPS) {
         val u = step.toFloat() / WAVE_STEPS
         val x = width * u
-        val envelope = EnvelopeTable[step]
-        val y = midY - sin(u * cycles * 2f * PI.toFloat() + phase) * amplitude * envelope
-        val cx = (prevX + x) * 0.5f
-        val cy = (prevY + y) * 0.5f
-        linePath.quadraticTo(prevX, prevY, cx, cy)
-        ribbonPath?.quadraticTo(prevX, prevY, cx, cy)
-        prevX = x
-        prevY = y
+        val y = midY - sin(u * twoPiCycles + phase) * amplitude * EnvelopeTable[step]
+        path.lineTo(x, y)
     }
-    linePath.lineTo(width, midY)
-
-    if (ribbonPath != null) {
-        ribbonPath.lineTo(width, midY)
-        prevX = width
-        prevY = midY
-        for (step in WAVE_STEPS - 1 downTo 0) {
-            val u = step.toFloat() / WAVE_STEPS
-            val x = width * u
-            val envelope = EnvelopeTable[step]
-            val y = midY + sin(u * cycles * 2f * PI.toFloat() + phase) * amplitude * envelope
-            val cx = (prevX + x) * 0.5f
-            val cy = (prevY + y) * 0.5f
-            ribbonPath.quadraticTo(prevX, prevY, cx, cy)
-            prevX = x
-            prevY = y
-        }
-        ribbonPath.close()
-    }
+    path.lineTo(width, midY)
 }
 
 /**
  * Google Nest-inspired three-layer fluid audio ribbon driven by hardware-synchronized 512-point
  * PCM FFT bands (bass, mid, treble) with adaptive beat dynamics.
  *
- * Audio levels are sampled inside [LaunchedEffect] and stored in snapshot [MutableFloatState]s
- * read exclusively in the draw phase — zero recompositions per audio tick or animation frame.
+ * Isolated in its own [graphicsLayer] RenderNode and drawn with open GPU-native polylines so
+ * neither CPU SW Path Masks nor sibling recomposition/redesign occur on audio frames.
  */
 @Composable
 internal fun HeroAudioWave(
@@ -150,7 +124,6 @@ private fun HeroAudioWaveImpl(
                 displayBass.floatValue = 0f
                 displayMid.floatValue = 0f
                 displayTreble.floatValue = 0f
-                // Suspend with 0% CPU until fresh audio energy arrives.
                 AudioLevelState.levels.first { next ->
                     next.updatedAt > 0L && (SystemClock.elapsedRealtime() - next.updatedAt) < FRESH_TIMEOUT_MS
                 }
@@ -163,28 +136,27 @@ private fun HeroAudioWaveImpl(
         }
     }
 
-    val strokePath = remember { Path() }
-    val fillPath = remember { Path() }
+    val wavePath = remember { Path() }
 
     Box(
         modifier = modifier
             .height(28.dp)
+            .graphicsLayer { }
             .alpha(if (active) 1f else 0f)
             .testTag("hero-equalizer")
             .drawWithCache {
                 val width = size.width
                 val height = size.height
                 val maxAmp = height * 0.46f
-                val bassBrush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, color.copy(alpha = 0.24f), Color.Transparent)
-                )
-                val midBrush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, color.copy(alpha = 0.14f), Color.Transparent)
-                )
-                val bassStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val midStroke = Stroke(width = 1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val trebleStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+                val haloStroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Bevel)
+                val bassStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Bevel)
+                val midStroke = Stroke(width = 1.75.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Bevel)
+                val trebleStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Bevel)
+
+                val bassHaloColor = color.copy(alpha = 0.16f)
                 val bassStrokeColor = color.copy(alpha = 0.38f)
+                val midHaloColor = color.copy(alpha = 0.12f)
                 val midStrokeColor = color.copy(alpha = 0.70f)
                 val trebleStrokeColor = color.copy(alpha = 0.94f)
 
@@ -194,40 +166,37 @@ private fun HeroAudioWaveImpl(
                     val mid = displayMid.floatValue
                     val treble = displayTreble.floatValue
 
-                    buildWavePath(
-                        linePath = strokePath,
-                        ribbonPath = fillPath,
+                    buildWavePolyline(
+                        path = wavePath,
                         width = width,
                         height = height,
                         cycles = 1.5f,
                         phase = p * 0.85f,
                         amplitude = maxAmp * (0.04f + 0.96f * bass)
                     )
-                    drawPath(path = fillPath, brush = bassBrush)
-                    drawPath(path = strokePath, color = bassStrokeColor, style = bassStroke)
+                    drawPath(path = wavePath, color = bassHaloColor, style = haloStroke)
+                    drawPath(path = wavePath, color = bassStrokeColor, style = bassStroke)
 
-                    buildWavePath(
-                        linePath = strokePath,
-                        ribbonPath = fillPath,
+                    buildWavePolyline(
+                        path = wavePath,
                         width = width,
                         height = height,
                         cycles = 2.4f,
                         phase = -p * 1.15f + 1.9f,
                         amplitude = maxAmp * (0.03f + 0.85f * mid)
                     )
-                    drawPath(path = fillPath, brush = midBrush)
-                    drawPath(path = strokePath, color = midStrokeColor, style = midStroke)
+                    drawPath(path = wavePath, color = midHaloColor, style = haloStroke)
+                    drawPath(path = wavePath, color = midStrokeColor, style = midStroke)
 
-                    buildWavePath(
-                        linePath = strokePath,
-                        ribbonPath = null,
+                    buildWavePolyline(
+                        path = wavePath,
                         width = width,
                         height = height,
                         cycles = 3.5f,
                         phase = p * 1.55f + 3.6f,
                         amplitude = maxAmp * (0.02f + 0.72f * treble)
                     )
-                    drawPath(path = strokePath, color = trebleStrokeColor, style = trebleStroke)
+                    drawPath(path = wavePath, color = trebleStrokeColor, style = trebleStroke)
                 }
             }
     )

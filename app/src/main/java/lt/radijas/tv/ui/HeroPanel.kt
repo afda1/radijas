@@ -47,10 +47,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -166,21 +169,50 @@ fun HeroPanel(
 }
 
 @Composable
-private fun BreathingGlow(animatedTint: androidx.compose.ui.graphics.Color, active: Boolean) {
+private fun BreathingGlow(animatedTint: Color, active: Boolean) {
     val bassState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(active) {
         if (!active) {
             bassState.floatValue = 0f
             return@LaunchedEffect
         }
+        var lastApplied = 0f
         AudioLevelState.levels.collect { sample ->
-            bassState.floatValue = sample.bass
+            val clamped = sample.bass.coerceIn(0f, 1f)
+            if (abs(clamped - lastApplied) >= 0.015f) {
+                lastApplied = clamped
+                bassState.floatValue = clamped
+            }
         }
     }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(remember(animatedTint) { heroGlowBackground(animatedTint, bassState) })
+            .graphicsLayer {
+                val breath = 1f + (bassState.floatValue - 0.5f) * 0.16f
+                scaleX = breath
+                scaleY = breath
+                transformOrigin = TransformOrigin(HeroCoreX, HeroCoreY)
+            }
+            .drawWithCache {
+                val cx = HeroCoreX * size.width
+                val cy = HeroCoreY * size.height
+                val rx = HeroGlowRadiusX * size.width
+                val ry = HeroGlowRadiusY * size.height
+                val dstOffset = IntOffset((cx - rx).roundToInt(), (cy - ry).roundToInt())
+                val dstSize = IntSize((rx * 2f).roundToInt(), (ry * 2f).roundToInt())
+                val filter = ColorFilter.tint(animatedTint)
+                val mask = CachedGlowBitmaps.heroGlow
+                onDrawBehind {
+                    drawImage(
+                        image = mask,
+                        dstOffset = dstOffset,
+                        dstSize = dstSize,
+                        colorFilter = filter,
+                        filterQuality = FilterQuality.Medium
+                    )
+                }
+            }
     )
 }
 
@@ -188,36 +220,6 @@ private const val HeroCoreX = 0.86f
 private const val HeroCoreY = 0.24f
 private const val HeroGlowRadiusX = 0.48f
 private const val HeroGlowRadiusY = 0.90f
-
-/** Full-bleed Tuner Light field: 0.42 -> 0.16 -> 0 radial brand wash, no card surface. */
-private fun heroGlowBackground(tint: Color, bassState: androidx.compose.runtime.MutableFloatState): Modifier = Modifier.drawWithCache {
-    val width = size.width
-    val height = size.height
-    val center = Offset(HeroCoreX * width, HeroCoreY * height)
-    val radiusX = HeroGlowRadiusX * width
-    val radiusY = HeroGlowRadiusY * height
-    // Brush cached ONLY on tint/size: breathing is applied per-draw from the latest
-    // bass snapshot, so audio ticks never recompose HeroPanel (0 Hz recomposition).
-    val glow = Brush.radialGradient(
-        colors = listOf(
-            tint.copy(alpha = 0.42f),
-            tint.copy(alpha = 0.16f),
-            Color.Transparent
-        ),
-        center = center,
-        radius = radiusX
-    )
-    onDrawBehind {
-        val bass = bassState.floatValue.coerceIn(0f, 1f)
-        val breath = 1f + (bass - 0.5f) * 0.16f // ±8% around mid energy
-        withTransform({
-            scale(scaleX = 1f, scaleY = radiusY / radiusX, pivot = center)
-            if (breath != 1f) scale(scaleX = breath, scaleY = breath, pivot = center)
-        }) {
-            drawCircle(brush = glow, radius = radiusX, center = center)
-        }
-    }
-}
 
 @Composable
 private fun HeroHeadline(station: RadioStation, trackTitle: String?) {
