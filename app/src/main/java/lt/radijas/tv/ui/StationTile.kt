@@ -1,5 +1,7 @@
 package lt.radijas.tv.ui
 
+import android.content.res.Resources
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,8 +30,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,11 +51,29 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import java.util.concurrent.ConcurrentHashMap
 import lt.radijas.tv.R
 import lt.radijas.tv.data.model.RadioStation
 import lt.radijas.tv.ui.theme.logoAspect
 import lt.radijas.tv.ui.theme.stationLogoWidthFraction
 import lt.radijas.tv.ui.theme.stationScheme
+
+private val LogoTintActive = ColorFilter.tint(Color.White)
+private val LogoTintResting = ColorFilter.tint(Color.White.copy(alpha = 0.88f))
+
+private data class StationLogoKey(val resId: Int, val densityDpi: Int)
+
+private object StationLogoCache {
+    private val painters = ConcurrentHashMap<StationLogoKey, BitmapPainter>()
+
+    fun getOrNull(resources: Resources, resId: Int): BitmapPainter? {
+        val key = StationLogoKey(resId, resources.displayMetrics.densityDpi)
+        painters[key]?.let { return it }
+        val imageBitmap = BitmapFactory.decodeResource(resources, resId)?.asImageBitmap() ?: return null
+        val painter = BitmapPainter(imageBitmap)
+        return painters.putIfAbsent(key, painter) ?: painter
+    }
+}
 
 /**
  * One station in the shelf, built on `androidx.tv.material3.Surface` so focus/press/scale/
@@ -101,7 +124,7 @@ fun StationTile(
                 shape = shape,
             ),
         )
-    val logoTint = if (isFocused || isPlaying) Color.White else Color.White.copy(alpha = 0.88f)
+    val logoColorFilter = if (isFocused || isPlaying) LogoTintActive else LogoTintResting
     val playingLabel = stringResource(R.string.station_playing)
 
     Surface(
@@ -133,7 +156,11 @@ fun StationTile(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val painter = painterResource(station.iconResId)
+            val resources = LocalContext.current.resources
+            val densityDpi = resources.displayMetrics.densityDpi
+            val painter = remember(station.iconResId, densityDpi) {
+                StationLogoCache.getOrNull(resources, station.iconResId)
+            } ?: painterResource(station.iconResId)
             val aspect = remember(painter) { logoAspect(painter) }
             val logoWidth = 156.dp * (stationLogoWidthFraction[station.id] ?: 1f)
             Box(
@@ -145,7 +172,7 @@ fun StationTile(
                     painter = painter,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(logoTint),
+                    colorFilter = logoColorFilter,
                     modifier = Modifier.size(width = logoWidth, height = logoWidth / aspect)
                 )
             }

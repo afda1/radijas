@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -92,13 +94,16 @@ private suspend fun requestTileFocus(
  * focus-to-tune. Uses draw-phase edge fades and scrollbar so scrolling triggers zero
  * recompositions of the shelf or its tiles.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StationShelf(
     stations: List<RadioStation>,
     playingId: String?,
     onSelect: (RadioStation) -> Unit,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberLazyListState(
+        cacheWindow = remember { LazyLayoutCacheWindow(ahead = 1600.dp, behind = 1600.dp) }
+    ),
     focusState: ShelfFocusState? = null,
     screenOffFocusRequester: FocusRequester? = null,
     visible: Boolean = true,
@@ -262,7 +267,7 @@ fun StationShelf(
                 contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(stations, key = { station -> station.id }) { station ->
+                items(stations, key = { station -> station.id }, contentType = { "station-tile" }) { station ->
                     val select = remember(station, onSelect) { { onSelect(station) } }
                     val focused = remember(station, onTileFocused) { { onTileFocused(station) } }
                     StationTile(
