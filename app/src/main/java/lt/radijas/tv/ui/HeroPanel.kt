@@ -95,6 +95,7 @@ fun HeroPanel(
     screenOffFocusRequester: FocusRequester? = null,
     onScreenOffFocusChanged: (Boolean) -> Unit = {},
     stations: List<RadioStation> = listOf(station),
+    active: Boolean = true,
     modifier: Modifier = Modifier,
     nowMs: () -> Long = System::currentTimeMillis
 ) {
@@ -114,7 +115,7 @@ fun HeroPanel(
     Box(
         modifier = modifier.testTag("hero-panel")
     ) {
-        BreathingGlow(animatedTint = animatedTint)
+        BreathingGlow(animatedTint = animatedTint, active = active && status == PlayerStatus.PLAYING)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -151,24 +152,31 @@ fun HeroPanel(
             Spacer(Modifier.height(4.dp))
             // Full-width reactive ribbon (wave canvas keeps hero-equalizer tag).
             if (status == PlayerStatus.PLAYING) {
-                FullWidthHeroWave(active = true, color = animatedPrimary)
+                FullWidthHeroWave(active = active, color = animatedPrimary)
             } else {
                 // Keep layout height stable; wave reappears on PLAYING.
                 Spacer(Modifier.height(28.dp))
             }
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(16.dp))
-            ScreenOffControl(onScreenOff, onNavigateDown, screenOffFocusRequester, onFocusChanged = { onScreenOffFocusChanged(it) })
+            ScreenOffControl(onScreenOff, onNavigateDown, screenOffFocusRequester, onFocusChanged = onScreenOffFocusChanged)
         }
         }
     }
 }
 
 @Composable
-private fun BreathingGlow(animatedTint: androidx.compose.ui.graphics.Color) {
-    val levels by AudioLevelState.levels.collectAsStateWithLifecycle()
+private fun BreathingGlow(animatedTint: androidx.compose.ui.graphics.Color, active: Boolean) {
     val bassState = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(levels) { bassState.floatValue = levels.bass }
+    LaunchedEffect(active) {
+        if (!active) {
+            bassState.floatValue = 0f
+            return@LaunchedEffect
+        }
+        AudioLevelState.levels.collect { sample ->
+            bassState.floatValue = sample.bass
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -214,6 +222,7 @@ private fun heroGlowBackground(tint: Color, bassState: androidx.compose.runtime.
 @Composable
 private fun HeroHeadline(station: RadioStation, trackTitle: String?) {
     val title = trackTitle?.takeIf { it.isNotBlank() }
+    var overflowsSingleLine by remember { mutableStateOf(false) }
     AnimatedContent(
         targetState = title ?: station.name,
         transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
@@ -237,16 +246,30 @@ private fun HeroHeadline(station: RadioStation, trackTitle: String?) {
                 )
             }
             val measurer = rememberTextMeasurer()
-            val fontScale = LocalDensity.current.fontScale
-            val availableWidth = constraints.maxWidth
             val density = LocalDensity.current
+            val fontScale = density.fontScale
+            val availableWidth = constraints.maxWidth
             val maxBandPx = with(density) {
                 (if (title != null) 76.dp else 68.dp).roundToPx()
             }
-            val fontSize = remember(slot, availableWidth, fontScale, baseStyle, title != null, maxBandPx) {
+            val isSong = title != null
+            if (isSong) {
+                val singleLineWidth = remember(slot, baseStyle, availableWidth, fontScale) {
+                    measurer.measure(
+                        text = AnnotatedString(slot),
+                        style = baseStyle,
+                        maxLines = 1,
+                        softWrap = false
+                    ).size.width
+                }
+                overflowsSingleLine = singleLineWidth > availableWidth
+            } else {
+                overflowsSingleLine = false
+            }
+            val fontSize = remember(slot, availableWidth, fontScale, baseStyle, isSong, maxBandPx) {
                 // Shrink until it fits the band in both dimensions (also at fontScale > 1).
                 var size = baseStyle.fontSize.value
-                val minSize = if (title != null) 28f else 36f
+                val minSize = if (isSong) 28f else 36f
                 while (size > minSize) {
                     val scaledStyle = baseStyle.copy(
                         fontSize = size.sp,
@@ -255,8 +278,8 @@ private fun HeroHeadline(station: RadioStation, trackTitle: String?) {
                     val measured = measurer.measure(
                         text = AnnotatedString(slot),
                         style = scaledStyle,
-                        maxLines = if (title != null) 2 else 1,
-                        softWrap = (title != null),
+                        maxLines = if (isSong) 2 else 1,
+                        softWrap = isSong,
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = availableWidth)
                     )
                     if (!measured.hasVisualOverflow && measured.size.height <= maxBandPx) break
@@ -264,7 +287,6 @@ private fun HeroHeadline(station: RadioStation, trackTitle: String?) {
                 }
                 size.sp
             }
-            val isSong = title != null
             Text(
                 text = slot,
                 modifier = Modifier
@@ -277,35 +299,13 @@ private fun HeroHeadline(station: RadioStation, trackTitle: String?) {
             )
         }
     }
-    if (title != null) {
-        // Overflow fade marker for long titles (kept tag for existing tests).
-        TrackFadeProbe(title)
-    }
-}
-
-@Composable
-private fun TrackFadeProbe(title: String) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val style = MaterialTheme.typography.headlineSmall.copy(fontSize = 54.sp, lineHeight = 60.sp)
-        val measurer = rememberTextMeasurer()
-        val fontScale = LocalDensity.current.fontScale
-        val availableWidth = constraints.maxWidth
-        val textWidth = remember(title, style, availableWidth, fontScale) {
-            measurer.measure(
-                text = AnnotatedString(title),
-                style = style,
-                maxLines = 1,
-                softWrap = false
-            ).size.width
-        }
-        if (textWidth > availableWidth) {
-            Box(
-                modifier = Modifier
-                    .height(1.dp)
-                    .fillMaxWidth()
-                    .testTag("hero-track-fade")
-            )
-        }
+    if (title != null && overflowsSingleLine) {
+        Box(
+            modifier = Modifier
+                .height(1.dp)
+                .fillMaxWidth()
+                .testTag("hero-track-fade")
+        )
     }
 }
 

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,11 +39,15 @@ fun NowPlayingScreen(
     onPrewarm: (RadioStation) -> Unit = {},
     focusToTune: Boolean = false,
     screenOff: Boolean = false,
+    wakeGeneration: Int = 0,
+    externalTuneGeneration: Int = 0,
     nowMs: () -> Long = System::currentTimeMillis
 ) {
     val shelfFocus = remember { ShelfFocusState() }
     var isScreenOffControlFocused by remember { mutableStateOf(false) }
     val screenOffFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val onNavigateDown = remember(shelfFocus) { shelfFocus::focusLastFocusedStation }
+    val onScreenOffFocusChanged = remember { { focused: Boolean -> isScreenOffControlFocused = focused } }
     val pageBg = MaterialTheme.colorScheme.background
     val backdropTint by animateColorAsState(
         targetValue = MaterialTheme.colorScheme.primaryContainer,
@@ -87,10 +90,11 @@ fun NowPlayingScreen(
                 status = uiState.status,
                 trackTitle = uiState.trackTitle,
                 onScreenOff = onScreenOff,
-                onNavigateDown = shelfFocus::focusLastFocusedStation,
+                onNavigateDown = onNavigateDown,
                 screenOffFocusRequester = screenOffFocusRequester,
-                onScreenOffFocusChanged = { isScreenOffControlFocused = it },
+                onScreenOffFocusChanged = onScreenOffFocusChanged,
                 stations = stations,
+                active = !screenOff,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -106,6 +110,8 @@ fun NowPlayingScreen(
                 visible = dialVisible,
                 focusToTune = focusToTune,
                 screenOff = screenOff,
+                wakeGeneration = wakeGeneration,
+                externalTuneGeneration = externalTuneGeneration,
                 onFocusedStation = onDialFocused,
                 onPrewarm = onPrewarm,
                 isScreenOffControlFocused = isScreenOffControlFocused,

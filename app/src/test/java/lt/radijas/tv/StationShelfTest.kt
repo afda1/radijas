@@ -253,4 +253,84 @@ class StationShelfTest {
         composeTestRule.onNodeWithTag("shelf-position-bar")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
     }
+
+    @Test
+    fun `waking from screenOff restores focus to offscreen playing station`() {
+        var screenOff by mutableStateOf(false)
+        var wakeGeneration by mutableStateOf(0)
+        composeTestRule.setContent {
+            StationShelf(
+                stations = stations,
+                playingId = "zip",
+                onSelect = {},
+                focusToTune = false,
+                screenOff = screenOff,
+                wakeGeneration = wakeGeneration
+            )
+        }
+        composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+
+        // Dim and wake with wakeGeneration bump.
+        composeTestRule.runOnUiThread { screenOff = true }
+        composeTestRule.waitForIdle()
+        composeTestRule.runOnUiThread {
+            screenOff = false
+            wakeGeneration += 1
+        }
+        repeat(6) { composeTestRule.mainClock.advanceTimeByFrame() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+    }
+
+    @Test
+    fun `rapid screenOff toggle via wakeGeneration restores focus to playing station`() {
+        var wakeGeneration by mutableStateOf(0)
+        composeTestRule.setContent {
+            StationShelf(
+                stations = stations,
+                playingId = "zip",
+                onSelect = {},
+                focusToTune = false,
+                screenOff = false,
+                wakeGeneration = wakeGeneration
+            )
+        }
+        composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+
+        // Move focus away, then bump wakeGeneration to simulate rapid toggle back to lit.
+        composeTestRule.onNodeWithTag("station-tile-zip").performKeyInput { pressKey(Key.DirectionLeft) }
+        composeTestRule.onNodeWithTag("station-tile-rock").assertIsFocused()
+
+        composeTestRule.runOnUiThread { wakeGeneration += 1 }
+        repeat(6) { composeTestRule.mainClock.advanceTimeByFrame() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+    }
+
+    @Test
+    fun `externalTuneGeneration focuses newly tuned offscreen station when focusToTune is false`() {
+        var playingId by mutableStateOf("ehr")
+        var externalTuneGeneration by mutableStateOf(0)
+        composeTestRule.setContent {
+            StationShelf(
+                stations = stations,
+                playingId = playingId,
+                onSelect = {},
+                focusToTune = false,
+                externalTuneGeneration = externalTuneGeneration
+            )
+        }
+        composeTestRule.onNodeWithTag("station-tile-ehr").assertIsFocused()
+
+        composeTestRule.runOnUiThread {
+            playingId = "zip"
+            externalTuneGeneration += 1
+        }
+        repeat(6) { composeTestRule.mainClock.advanceTimeByFrame() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("station-tile-zip").assertIsFocused()
+    }
 }

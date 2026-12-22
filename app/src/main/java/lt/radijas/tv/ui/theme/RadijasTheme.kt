@@ -123,32 +123,39 @@ internal const val HeroClockAlpha = 0.80f
  */
 internal val ScreenOffBlack = Color(0xFF000000)
 
+private fun buildStationScheme(c: StationColors): ColorScheme = darkColorScheme(
+    primary = Color(c.primary),
+    onPrimary = Color(c.onPrimary),
+    primaryContainer = Color(c.primaryContainer),
+    onPrimaryContainer = Color(c.onPrimaryContainer),
+    background = PageBackground,
+    onBackground = PageContent,
+    surface = Color(c.surface),
+    onSurface = Color(c.onSurface),
+    surfaceVariant = Color(c.surfaceVariant),
+    onSurfaceVariant = Color(c.onSurfaceVariant),
+    // M3's surfaceTint: what surfaces are lifted towards. The tiles use it for the resting
+    // elevation tint, which is why they are not flat grey.
+    surfaceTint = Color(c.primary),
+    border = Color(c.border),
+    borderVariant = Color(0xFF49454F),
+    error = Color(0xFFFFB4AB),
+    scrim = Color.Black
+)
+
+private val cachedStationSchemes: Map<String, ColorScheme> =
+    stationColors.mapValues { (_, c) -> buildStationScheme(c) }
+
+private val defaultStationScheme: ColorScheme =
+    cachedStationSchemes.getValue(StartupStation.DEFAULT_ID)
+
 /**
- * The M3 colour scheme for one station. Unknown ids fall back to the first-run station, so a
- * station removed from the generated table cannot crash the screen.
+ * The cached M3 colour scheme for one station. Unknown ids fall back to the first-run station,
+ * so a station removed from the generated table cannot crash the screen. Returning the same
+ * instance prevents `staticCompositionLocalOf` from recomposing the whole subtree.
  */
-internal fun stationScheme(stationId: String): ColorScheme {
-    val c = stationColors[stationId] ?: stationColors.getValue(StartupStation.DEFAULT_ID)
-    return darkColorScheme(
-        primary = Color(c.primary),
-        onPrimary = Color(c.onPrimary),
-        primaryContainer = Color(c.primaryContainer),
-        onPrimaryContainer = Color(c.onPrimaryContainer),
-        background = PageBackground,
-        onBackground = PageContent,
-        surface = Color(c.surface),
-        onSurface = Color(c.onSurface),
-        surfaceVariant = Color(c.surfaceVariant),
-        onSurfaceVariant = Color(c.onSurfaceVariant),
-        // M3's surfaceTint: what surfaces are lifted towards. The tiles use it for the resting
-        // elevation tint, which is why they are not flat grey.
-        surfaceTint = Color(c.primary),
-        border = Color(c.border),
-        borderVariant = Color(0xFF49454F),
-        error = Color(0xFFFFB4AB),
-        scrim = Color.Black
-    )
-}
+internal fun stationScheme(stationId: String): ColorScheme =
+    cachedStationSchemes[stationId] ?: defaultStationScheme
 
 @Composable
 fun RadijasTheme(

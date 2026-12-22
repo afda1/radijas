@@ -1,21 +1,17 @@
 package lt.radijas.tv.ui
 
 import android.os.SystemClock
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -24,15 +20,20 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import lt.radijas.tv.player.AudioLevelState
 
 private const val WAVE_STEPS = 48
 private const val FRESH_TIMEOUT_MS = 400L
+private const val FRAME_INTERVAL_MS = 33L
+
+private val EnvelopeTable = FloatArray(WAVE_STEPS + 1) { step ->
+    sin(PI * (step.toDouble() / WAVE_STEPS)).pow(0.65).toFloat()
+}
 
 private fun stepAsymmetric(current: Float, target: Float, attack: Float, release: Float): Float {
     val alpha = if (target > current) attack else release
@@ -46,8 +47,7 @@ private fun buildWavePath(
     height: Float,
     cycles: Float,
     phase: Float,
-    amplitude: Float,
-    envelopePower: Double
+    amplitude: Float
 ) {
     linePath.reset()
     ribbonPath?.reset()
@@ -62,7 +62,7 @@ private fun buildWavePath(
     for (step in 1..WAVE_STEPS) {
         val u = step.toFloat() / WAVE_STEPS
         val x = width * u
-        val envelope = sin(PI * u).pow(envelopePower).toFloat()
+        val envelope = EnvelopeTable[step]
         val y = midY - sin(u * cycles * 2f * PI.toFloat() + phase) * amplitude * envelope
         val cx = (prevX + x) * 0.5f
         val cy = (prevY + y) * 0.5f
@@ -80,7 +80,7 @@ private fun buildWavePath(
         for (step in WAVE_STEPS - 1 downTo 0) {
             val u = step.toFloat() / WAVE_STEPS
             val x = width * u
-            val envelope = sin(PI * u).pow(envelopePower).toFloat()
+            val envelope = EnvelopeTable[step]
             val y = midY + sin(u * cycles * 2f * PI.toFloat() + phase) * amplitude * envelope
             val cx = (prevX + x) * 0.5f
             val cy = (prevY + y) * 0.5f
@@ -95,6 +95,9 @@ private fun buildWavePath(
 /**
  * Google Nest-inspired three-layer fluid audio ribbon driven by hardware-synchronized 512-point
  * PCM FFT bands (bass, mid, treble) with adaptive beat dynamics.
+ *
+ * Audio levels are sampled inside [LaunchedEffect] and stored in snapshot [MutableFloatState]s
+ * read exclusively in the draw phase — zero recompositions per audio tick or animation frame.
  */
 @Composable
 internal fun HeroAudioWave(
@@ -116,185 +119,116 @@ private fun HeroAudioWaveImpl(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    val sample by AudioLevelState.levels.collectAsStateWithLifecycle()
-    val latestSample by rememberUpdatedState(sample)
-    var fresh by remember { mutableStateOf(false) }
-    LaunchedEffect(sample, active) {
-        val age = SystemClock.elapsedRealtime() - sample.updatedAt
-        val isRecent = active && sample.updatedAt > 0L && age < FRESH_TIMEOUT_MS
-        fresh = isRecent
-        if (isRecent) {
-            delay(FRESH_TIMEOUT_MS)
-            fresh = false
-        }
-    }
+    val displayBass = remember { mutableFloatStateOf(0f) }
+    val displayMid = remember { mutableFloatStateOf(0f) }
+    val displayTreble = remember { mutableFloatStateOf(0f) }
+    val phase = remember { mutableFloatStateOf(0.7f) }
 
-    var displayBass by remember { mutableFloatStateOf(0f) }
-    var displayMid by remember { mutableFloatStateOf(0f) }
-    var displayTreble by remember { mutableFloatStateOf(0f) }
-    var phase by remember { mutableFloatStateOf(0.7f) }
-
-    LaunchedEffect(active, fresh) {
-        if (!active || !fresh) {
-            displayBass = 0f
-            displayMid = 0f
-            displayTreble = 0f
+    LaunchedEffect(active) {
+        if (!active) {
+            displayBass.floatValue = 0f
+            displayMid.floatValue = 0f
+            displayTreble.floatValue = 0f
             return@LaunchedEffect
         }
-        while (active && fresh) {
-            val s = latestSample
-            displayBass = stepAsymmetric(displayBass, s.bass, attack = 0.55f, release = 0.18f)
-            displayMid = stepAsymmetric(displayMid, s.mid, attack = 0.55f, release = 0.18f)
-            displayTreble = stepAsymmetric(displayTreble, s.treble, attack = 0.55f, release = 0.18f)
-            val energy = displayBass * 0.50f + displayMid * 0.35f + displayTreble * 0.15f
-            phase = (phase + 0.03f + 0.17f * energy) % (2f * PI.toFloat() * 12f)
-            delay(20L)
+        while (true) {
+            val s = AudioLevelState.levels.value
+            val isFresh = s.updatedAt > 0L && (SystemClock.elapsedRealtime() - s.updatedAt) < FRESH_TIMEOUT_MS
+            val targetBass = if (isFresh) s.bass else 0f
+            val targetMid = if (isFresh) s.mid else 0f
+            val targetTreble = if (isFresh) s.treble else 0f
+
+            val nextBass = stepAsymmetric(displayBass.floatValue, targetBass, attack = 0.55f, release = 0.18f)
+            val nextMid = stepAsymmetric(displayMid.floatValue, targetMid, attack = 0.55f, release = 0.18f)
+            val nextTreble = stepAsymmetric(displayTreble.floatValue, targetTreble, attack = 0.55f, release = 0.18f)
+
+            displayBass.floatValue = nextBass
+            displayMid.floatValue = nextMid
+            displayTreble.floatValue = nextTreble
+
+            if (!isFresh && nextBass < 0.001f && nextMid < 0.001f && nextTreble < 0.001f) {
+                displayBass.floatValue = 0f
+                displayMid.floatValue = 0f
+                displayTreble.floatValue = 0f
+                // Suspend with 0% CPU until fresh audio energy arrives.
+                AudioLevelState.levels.first { next ->
+                    next.updatedAt > 0L && (SystemClock.elapsedRealtime() - next.updatedAt) < FRESH_TIMEOUT_MS
+                }
+                continue
+            }
+
+            val energy = nextBass * 0.50f + nextMid * 0.35f + nextTreble * 0.15f
+            phase.floatValue = (phase.floatValue + 0.045f + 0.25f * energy) % (2f * PI.toFloat() * 12f)
+            delay(FRAME_INTERVAL_MS)
         }
     }
 
     val strokePath = remember { Path() }
     val fillPath = remember { Path() }
 
-    Canvas(
+    Box(
         modifier = modifier
             .height(28.dp)
             .alpha(if (active) 1f else 0f)
             .testTag("hero-equalizer")
-    ) {
-        val maxAmp = size.height * 0.46f
-
-        buildWavePath(
-            linePath = strokePath,
-            ribbonPath = fillPath,
-            width = size.width,
-            height = size.height,
-            cycles = 1.5f,
-            phase = phase * 0.85f,
-            amplitude = maxAmp * (0.04f + 0.96f * displayBass),
-            envelopePower = 0.65
-        )
-        drawPath(
-            path = fillPath,
-            brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, color.copy(alpha = 0.24f), Color.Transparent)
-            )
-        )
-        drawPath(
-            path = strokePath,
-            color = color.copy(alpha = 0.38f),
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        buildWavePath(
-            linePath = strokePath,
-            ribbonPath = fillPath,
-            width = size.width,
-            height = size.height,
-            cycles = 2.4f,
-            phase = -phase * 1.15f + 1.9f,
-            amplitude = maxAmp * (0.03f + 0.85f * displayMid),
-            envelopePower = 0.65
-        )
-        drawPath(
-            path = fillPath,
-            brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, color.copy(alpha = 0.14f), Color.Transparent)
-            )
-        )
-        drawPath(
-            path = strokePath,
-            color = color.copy(alpha = 0.70f),
-            style = Stroke(width = 1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        buildWavePath(
-            linePath = strokePath,
-            ribbonPath = null,
-            width = size.width,
-            height = size.height,
-            cycles = 3.5f,
-            phase = phase * 1.55f + 3.6f,
-            amplitude = maxAmp * (0.02f + 0.72f * displayTreble),
-            envelopePower = 0.65
-        )
-        drawPath(
-            path = strokePath,
-            color = color.copy(alpha = 0.94f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-}
-
-/**
- * Quiet night whisper thread for [ScreenOffOverlay], breathing in sync with musical dynamics
- * while staying dim enough not to distract in a dark room.
- */
-@Composable
-internal fun AmbientAudioWave(
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    val sample by AudioLevelState.levels.collectAsStateWithLifecycle()
-    val latestSample by rememberUpdatedState(sample)
-    var fresh by remember { mutableStateOf(false) }
-    LaunchedEffect(sample) {
-        val age = SystemClock.elapsedRealtime() - sample.updatedAt
-        val isRecent = sample.updatedAt > 0L && age < FRESH_TIMEOUT_MS
-        fresh = isRecent
-        if (isRecent) {
-            delay(FRESH_TIMEOUT_MS)
-            fresh = false
-        }
-    }
-
-    var displayEnergy by remember { mutableFloatStateOf(0f) }
-    var phase by remember { mutableFloatStateOf(0.5f) }
-
-    LaunchedEffect(fresh) {
-        while (true) {
-            val s = latestSample
-            val targetEnergy = if (fresh && s.updatedAt > 0L) {
-                (s.bass * 0.60f + s.mid * 0.30f + s.treble * 0.10f).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            displayEnergy = stepAsymmetric(displayEnergy, targetEnergy, attack = 0.35f, release = 0.11f)
-            phase = (phase + 0.02f + 0.09f * displayEnergy) % (2f * PI.toFloat() * 12f)
-            delay(40L)
-            if (!fresh && displayEnergy < 0.001f) {
-                displayEnergy = 0f
-                break
-            }
-        }
-    }
-
-    val wavePath = remember { Path() }
-    Canvas(
-        modifier = modifier
-            .size(width = 160.dp, height = 18.dp)
-            .testTag("screen-off-wave")
-    ) {
-        buildWavePath(
-            linePath = wavePath,
-            ribbonPath = null,
-            width = size.width,
-            height = size.height,
-            cycles = 1.8f,
-            phase = phase,
-            amplitude = (size.height * 0.46f) * (0.04f + 0.96f * displayEnergy),
-            envelopePower = 1.8
-        )
-        val alpha = if (fresh) 0.24f + 0.22f * displayEnergy else 0.24f
-        drawPath(
-            path = wavePath,
-            brush = Brush.horizontalGradient(
-                listOf(
-                    Color.Transparent,
-                    color.copy(alpha = alpha),
-                    Color.Transparent
+            .drawWithCache {
+                val width = size.width
+                val height = size.height
+                val maxAmp = height * 0.46f
+                val bassBrush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, color.copy(alpha = 0.24f), Color.Transparent)
                 )
-            ),
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
+                val midBrush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, color.copy(alpha = 0.14f), Color.Transparent)
+                )
+                val bassStroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val midStroke = Stroke(width = 1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val trebleStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val bassStrokeColor = color.copy(alpha = 0.38f)
+                val midStrokeColor = color.copy(alpha = 0.70f)
+                val trebleStrokeColor = color.copy(alpha = 0.94f)
+
+                onDrawBehind {
+                    val p = phase.floatValue
+                    val bass = displayBass.floatValue
+                    val mid = displayMid.floatValue
+                    val treble = displayTreble.floatValue
+
+                    buildWavePath(
+                        linePath = strokePath,
+                        ribbonPath = fillPath,
+                        width = width,
+                        height = height,
+                        cycles = 1.5f,
+                        phase = p * 0.85f,
+                        amplitude = maxAmp * (0.04f + 0.96f * bass)
+                    )
+                    drawPath(path = fillPath, brush = bassBrush)
+                    drawPath(path = strokePath, color = bassStrokeColor, style = bassStroke)
+
+                    buildWavePath(
+                        linePath = strokePath,
+                        ribbonPath = fillPath,
+                        width = width,
+                        height = height,
+                        cycles = 2.4f,
+                        phase = -p * 1.15f + 1.9f,
+                        amplitude = maxAmp * (0.03f + 0.85f * mid)
+                    )
+                    drawPath(path = fillPath, brush = midBrush)
+                    drawPath(path = strokePath, color = midStrokeColor, style = midStroke)
+
+                    buildWavePath(
+                        linePath = strokePath,
+                        ribbonPath = null,
+                        width = width,
+                        height = height,
+                        cycles = 3.5f,
+                        phase = p * 1.55f + 3.6f,
+                        amplitude = maxAmp * (0.02f + 0.72f * treble)
+                    )
+                    drawPath(path = strokePath, color = trebleStrokeColor, style = trebleStroke)
+                }
+            }
+    )
 }

@@ -124,7 +124,7 @@ fun StationTile(
         border = surfaceBorder,
         glow = ClickableSurfaceDefaults.glow(
             glow = Glow.None,
-            focusedGlow = Glow(colors.primaryContainer, elevation = 12.dp),
+            focusedGlow = Glow.None,
             pressedGlow = Glow.None,
         ),
     ) {

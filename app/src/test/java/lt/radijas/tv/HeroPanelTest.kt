@@ -318,4 +318,34 @@ class HeroPanelTest {
         // position instead of the station the user actually left.
         composeTestRule.onNodeWithTag("station-tile-lietus").assertIsFocused()
     }
+
+    @Test
+    fun `down from screen-off control falls back to playing station when shelf has no prior focus`() {
+        val focusState = ShelfFocusState()
+        composeTestRule.setContent {
+            RadijasTheme(stationId = station.id) {
+                Column(Modifier.requiredSize(960.dp, 540.dp)) {
+                    HeroPanel(
+                        station = station,
+                        status = PlayerStatus.PLAYING,
+                        onNavigateDown = focusState::focusLastFocusedStation,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                    StationShelf(
+                        stations = stations,
+                        playingId = station.id,
+                        onSelect = {},
+                        focusState = focusState,
+                        focusToTune = false,
+                        screenOff = false
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("screen-off-button").performKeyInput { pressKey(Key.DirectionDown) }
+        repeat(6) { composeTestRule.mainClock.advanceTimeByFrame() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("station-tile-lietus").assertIsFocused()
+    }
 }

@@ -7,6 +7,7 @@ import lt.radijas.tv.ui.theme.HeroClockAlpha
 import lt.radijas.tv.ui.theme.stationColors
 import lt.radijas.tv.ui.theme.stationScheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,14 @@ class StationPaletteTest {
 
     private val stations: List<lt.radijas.tv.data.model.RadioStation> =
         RadioRepository(ApplicationProvider.getApplicationContext<Context>()).stations
+
+    @Test
+    fun `stationScheme returns cached instance for same station and fallback`() {
+        stations.forEach { station ->
+            assertSame(stationScheme(station.id), stationScheme(station.id))
+        }
+        assertSame(stationScheme("unknown-station"), stationScheme("another-unknown"))
+    }
 
     @Test
     fun `every catalogue station has a generated palette`() {

@@ -8,13 +8,12 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,16 +51,17 @@ class MainActivity : ComponentActivity() {
     /** The black frame that replaces "screen off"; any remote key brings it back. */
     private var screenOff by mutableStateOf(false)
     private var hintVisible by mutableStateOf(false)
-    private var channelBanner by mutableStateOf<String?>(null)
-    private var dialVisible by mutableStateOf(true)
-    private val previousHistory = lt.radijas.tv.ui.PreviousStationHistory()
-    private val bannerHandler = Handler(Looper.getMainLooper())
-    private val dialHandler = Handler(Looper.getMainLooper())
-    private val bannerRunnable = Runnable { channelBanner = null }
     private var suppressNextToggleUp = false
-    private val dialRunnable = Runnable { dialVisible = false }
     private var isResumed by mutableStateOf(false)
     private var interactionGeneration by mutableIntStateOf(0)
+    private var wakeGeneration by mutableIntStateOf(0)
+    private var externalTuneGeneration by mutableIntStateOf(0)
+
+    private fun setScreenOffState(off: Boolean) {
+        if (screenOff == off) return
+        screenOff = off
+        if (!off) wakeGeneration++
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
                             currentStation = adopted
                             repository.setLastStationId(adopted.id)
                             playerManager.adoptStation(adopted)
+                            externalTuneGeneration++
                         }
                     }
                 }
@@ -151,18 +152,26 @@ class MainActivity : ComponentActivity() {
                     isResumed = isResumed,
                     status = status
                 )
-                LaunchedEffect(autoScreenOff, interactionGeneration) {
-                    if (!autoScreenOff) return@LaunchedEffect
-                    delay(AUTO_SCREEN_OFF_MS)
-                    screenOff = true
-                }
+                AutoScreenOffEffect(
+                    enabled = autoScreenOff,
+                    readInteractionGeneration = { interactionGeneration },
+                    onTimeout = { setScreenOffState(true) }
+                )
                 LaunchedEffect(status) {
                     // If playback fails while dimmed, wake the screen so the viewer sees the error.
                     if (status == lt.radijas.tv.ui.PlayerStatus.NO_CONNECTION) {
-                        screenOff = false
+                        setScreenOffState(false)
                     }
                 }
-                BackHandler(enabled = screenOff) { screenOff = false }
+                BackHandler(enabled = screenOff) { setScreenOffState(false) }
+                val onSelectIfLit = remember(onSelect) {
+                    { station: RadioStation -> if (!screenOff) onSelect(station) }
+                }
+                val onScreenOffCallback = remember { { setScreenOffState(true) } }
+                val onDialFocusedNoOp: (RadioStation) -> Unit = remember { {} }
+                val onPrewarmIfLit = remember(playerManager) {
+                    { station: RadioStation -> if (!screenOff) playerManager.prewarm(station) }
+                }
                 Box(Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
@@ -177,15 +186,17 @@ class MainActivity : ComponentActivity() {
                                     status = status,
                                     trackTitle = trackTitle,
                                     dialVisible = true,
-                                    channelBanner = channelBanner
+                                    channelBanner = null
                                 ),
                                 stations = repository.stations,
-                                onSelect = { station -> if (!screenOff) onSelect(station) },
-                                onScreenOff = { screenOff = true },
-                                onDialFocused = {},
-                                onPrewarm = { station -> if (!screenOff) playerManager.prewarm(station) },
+                                onSelect = onSelectIfLit,
+                                onScreenOff = onScreenOffCallback,
+                                onDialFocused = onDialFocusedNoOp,
+                                onPrewarm = onPrewarmIfLit,
                                 focusToTune = false,
-                                screenOff = screenOff
+                                screenOff = screenOff,
+                                wakeGeneration = wakeGeneration,
+                                externalTuneGeneration = externalTuneGeneration
                             )
                         }
                     }
@@ -202,7 +213,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun selectStation(station: RadioStation) {
-        tuneToStation(station, announce = true)
+        tuneToStation(station, external = false)
     }
 
     /**
@@ -235,13 +246,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        screenOff = false
+        setScreenOffState(false)
         // Tapping the playback notification only brings the app forward. The stream is already
         // playing (the notification exists because of it), so replaying the last station would
         // audibly restart and rebuffer it - and blank the now-playing line.
         if (intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false)) return
         handleSearchIntent(intent)?.let { searched ->
-            tuneToStation(searched, announce = true)
+            tuneToStation(searched, external = true)
             return
         }
         // Launching from the TV launcher while the activity is still alive arrives here
@@ -263,7 +274,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isResumed = true
-        screenOff = false
+        setScreenOffState(false)
         interactionGeneration++
     }
 
@@ -275,7 +286,6 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         interactionGeneration++
-        pokeDial()
     }
 
     override fun onUserLeaveHint() {
@@ -298,7 +308,7 @@ class MainActivity : ComponentActivity() {
         val policyAction = screenOffAction(event.action, screenOff, event.keyCode)
         if (policyAction == ScreenOffAction.TOGGLE_SCREEN_OFF) {
             if (event.repeatCount == 0) {
-                screenOff = !screenOff
+                setScreenOffState(!screenOff)
                 suppressNextToggleUp = true
             }
             return true
@@ -332,11 +342,11 @@ class MainActivity : ComponentActivity() {
                 ScreenOffAction.PASS -> super.dispatchKeyEvent(event)
                 ScreenOffAction.CONSUME -> true
                 ScreenOffAction.CONSUME_AND_WAKE -> {
-                    screenOff = false
+                    setScreenOffState(false)
                     true
                 }
                 ScreenOffAction.CONSUME_AND_TOGGLE_OFF -> {
-                    screenOff = false
+                    setScreenOffState(false)
                     super.dispatchKeyEvent(event)
                 }
                 ScreenOffAction.TOGGLE_SCREEN_OFF -> true // handled above
@@ -353,7 +363,7 @@ class MainActivity : ComponentActivity() {
                 else -> digit?.let { repository.stationByChannel(it) }
             }
             if (target != null) {
-                tuneToStation(target, announce = true)
+                tuneToStation(target, external = true)
                 return true
             }
         }
@@ -363,7 +373,6 @@ class MainActivity : ComponentActivity() {
     private fun tuneBlind(target: RadioStation) {
         val current = currentStation ?: return
         if (target.id == current.id) return
-        previousHistory.recordDeparture(current.id)
         restartSilenceClock()
         currentStation = target
         repository.setLastStationId(target.id)
@@ -382,36 +391,17 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Lit tuning — skips already-playing same station so UI never wedges in Connecting. */
-    private fun tuneToStation(target: RadioStation, announce: Boolean) {
+    private fun tuneToStation(target: RadioStation, external: Boolean) {
         if (target.id == currentStation?.id &&
             playerManager.playerState.value is PlayerState.Playing
         ) return
-        val current = currentStation
-        if (current != null && target.id != current.id) {
-            previousHistory.recordDeparture(current.id)
-        }
         restartSilenceClock()
         currentStation = target
         repository.setLastStationId(target.id)
         playerManager.playStation(target)
-        if (announce) {
-            showChannelBanner(target)
-            if (dialVisible) pokeDial()
-        } else {
-            pokeDial()
+        if (external) {
+            externalTuneGeneration++
         }
-    }
-
-    private fun showChannelBanner(station: RadioStation) {
-        channelBanner = station.name
-        bannerHandler.removeCallbacks(bannerRunnable)
-        bannerHandler.postDelayed(bannerRunnable, lt.radijas.tv.ui.CHANNEL_BANNER_MS)
-    }
-
-    private fun pokeDial() {
-        // Carousel stays permanently visible so TV navigation never hides controls.
-        dialVisible = true
-        dialHandler.removeCallbacks(dialRunnable)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -420,8 +410,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        bannerHandler.removeCallbacksAndMessages(null)
-        dialHandler.removeCallbacksAndMessages(null)
         if (isFinishing) {
             playerManager.stop()
         }
@@ -440,5 +428,23 @@ class MainActivity : ComponentActivity() {
          * the latter is the only case where replaying the last station is wanted.
          */
         const val EXTRA_FROM_NOTIFICATION = "lt.radijas.tv.extra.FROM_NOTIFICATION"
+    }
+}
+
+/**
+ * Isolated leaf composable that observes `interactionGeneration` without recomposing
+ * [MainActivity]'s root `setContent` / `RadijasTheme` on every D-pad press.
+ */
+@Composable
+private fun AutoScreenOffEffect(
+    enabled: Boolean,
+    readInteractionGeneration: () -> Int,
+    onTimeout: () -> Unit
+) {
+    val generation = readInteractionGeneration()
+    LaunchedEffect(enabled, generation) {
+        if (!enabled) return@LaunchedEffect
+        delay(AUTO_SCREEN_OFF_MS)
+        onTimeout()
     }
 }

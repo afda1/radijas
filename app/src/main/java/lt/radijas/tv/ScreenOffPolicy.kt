@@ -33,7 +33,7 @@ internal enum class ScreenOffAction {
     /** Wake the screen and hand the event to the app. */
     CONSUME_AND_TOGGLE_OFF,
 
-    /** Toggle screen-off (PROG_RED / MENU) lit or dark; handled in dispatchKeyEvent. */
+    /** Toggle screen-off (PROG_RED) lit or dark; handled in dispatchKeyEvent. */
     TOGGLE_SCREEN_OFF
 }
 
@@ -59,7 +59,7 @@ internal fun isMediaPassThroughKey(keyCode: Int): Boolean =
  * Screen-off key policy (Tuner Light blind operation):
  * - Volume/mute always pass (adjust loudness in the dark).
  * - CH± / MEDIA_NEXT/PREV / digits tune blindly: consumed, screen stays off.
- * - PROG_RED / MENU toggle screen-off immediately (wake on release when off).
+ * - PROG_RED toggles screen-off immediately (wake on release when off).
  * - Every other key is swallowed and the wake happens on release: waking on DOWN
  *   would let the matching UP reach a station tile and start a station the user
  *   never asked for.
@@ -69,7 +69,7 @@ internal fun screenOffAction(
     screenOff: Boolean,
     keyCode: Int = KeyEvent.KEYCODE_UNKNOWN
 ): ScreenOffAction = when {
-    // Single source of truth for PROG_RED/MENU, lit or dark.
+    // Single source of truth for PROG_RED, lit or dark.
     isScreenOffToggleKey(keyCode) ->
         if (action == KeyEvent.ACTION_DOWN) ScreenOffAction.TOGGLE_SCREEN_OFF
         else ScreenOffAction.CONSUME
