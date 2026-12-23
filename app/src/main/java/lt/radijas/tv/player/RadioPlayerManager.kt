@@ -3,6 +3,7 @@ package lt.radijas.tv.player
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -56,11 +57,22 @@ class RadioPlayerManager(private val context: Context) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var released = false
+    private val pendingSwitchGuard = PendingSwitchGuard()
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            val reportedId = player.currentMediaItem?.mediaId
+            if (pendingSwitchGuard.shouldIgnoreOutgoingEvent(
+                    reportedMediaId = reportedId,
+                    playWhenReady = player.playWhenReady,
+                    hasError = player.playerError != null,
+                    nowMs = SystemClock.elapsedRealtime()
+                )
+            ) {
+                return
+            }
             _playerState.value = deriveState(player)
-            _currentMediaId.value = player.currentMediaItem?.mediaId
+            _currentMediaId.value = reportedId
             _playWhenReady.value = player.playWhenReady
         }
 
@@ -163,12 +175,14 @@ class RadioPlayerManager(private val context: Context) {
             playWhenReady = c.playWhenReady
         )) {
             RelaunchDecision.KEEP_CURRENT -> {
+                pendingSwitchGuard.clear()
                 currentStation = station
                 _playerState.value = deriveState(c)
                 _currentMediaId.value = c.currentMediaItem?.mediaId
                 _playWhenReady.value = c.playWhenReady
             }
             RelaunchDecision.ADOPT_CURRENT -> {
+                pendingSwitchGuard.clear()
                 val adoptedId = c.currentMediaItem?.mediaId
                 currentStation = currentStation?.takeIf { it.id == adoptedId }
                     ?: pendingStation?.takeIf { it.id == adoptedId }
@@ -184,6 +198,12 @@ class RadioPlayerManager(private val context: Context) {
 
     fun playStation(station: RadioStation) {
         Log.d(TAG, "Station requested: ${station.id}")
+        val outgoingId = controller?.currentMediaItem?.mediaId ?: _currentMediaId.value
+        pendingSwitchGuard.startSwitch(
+            targetStationId = station.id,
+            currentControllerMediaId = outgoingId,
+            nowMs = SystemClock.elapsedRealtime()
+        )
         currentStation = station
         // Cleared synchronously, before any player call: the hero must drop the previous
         // station's song the moment the user switches, not when the new stream finally talks.
@@ -250,6 +270,7 @@ class RadioPlayerManager(private val context: Context) {
      */
     /** Task 5: adopt a station the service is already playing (activity recreation). */
     fun adoptStation(station: RadioStation) {
+        pendingSwitchGuard.clear()
         currentStation = station
         _currentMediaId.value = station.id
     }
@@ -323,6 +344,7 @@ class RadioPlayerManager(private val context: Context) {
     }
 
     fun stop() {
+        pendingSwitchGuard.clear()
         // A station that is still waiting for the controller must not start playing after the user left.
         pendingStation = null
         pendingEnsureStation = null
@@ -347,6 +369,7 @@ class RadioPlayerManager(private val context: Context) {
 
     fun release() {
         released = true
+        pendingSwitchGuard.clear()
         pendingStation = null
         pendingEnsureStation = null
         pendingPrewarmStation = null
