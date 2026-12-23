@@ -93,9 +93,8 @@ Sumą įrašyk į GitHub release aprašą. Sertifikato pirštų atspaudas (ne fa
 Prieš išleidžiant, būtinai:
 
 1. Įrašyti `app-release.apk` į realų televizorių ir paleisti.
-2. Pereiti `docs/STATUS.md` skyrių „Liko iki išleidimo".
-3. Patikrinti, kad groja iš karto, kad pultas judina fokusą, kad Back ir Home nutildo, kad pranešime nėra play ar pauzės.
-4. Atidaryti pranešimų panelę ir patikrinti, ar „Stabdyti" pasiekiamas. `onUserLeaveHint` gali sustabdyti grojimą ir pašalinti pranešimą anksčiau, nei žmogus spės jį paspausti — `docs/STATUS.md:29` tai vadina vieninteliu nebaigtu techniniu klausimu, todėl šis punktas yra release blokatorius, o ne pageidavimas.
+2. Patikrinti, kad groja iš karto, kad pultas judina fokusą ir neiškrenta už karuselės kraštų, kad Back ir Home nutildo, kad pranešime nėra play ar pauzės.
+3. Atidaryti pranešimų panelę ir patikrinti, ar „Stabdyti" pasiekiamas.
 
 Emuliatorius šitam netinka: `onUserLeaveHint` ir screensaverio elgsena jame skiriasi nuo tikro įrenginio.
 

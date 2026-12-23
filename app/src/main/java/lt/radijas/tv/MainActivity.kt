@@ -184,9 +184,7 @@ class MainActivity : ComponentActivity() {
                                 uiState = NowPlayingUiState(
                                     station = selectedStation,
                                     status = status,
-                                    trackTitle = trackTitle,
-                                    dialVisible = true,
-                                    channelBanner = null
+                                    trackTitle = trackTitle
                                 ),
                                 stations = repository.stations,
                                 onSelect = onSelectIfLit,

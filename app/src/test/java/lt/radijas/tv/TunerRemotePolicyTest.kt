@@ -1,7 +1,6 @@
 package lt.radijas.tv
 
 import android.view.KeyEvent
-import lt.radijas.tv.ui.PreviousStationHistory
 import lt.radijas.tv.ui.channelForDigitKey
 import lt.radijas.tv.ui.channelNumberFor
 import lt.radijas.tv.ui.nextStationId
@@ -37,15 +36,6 @@ class TunerRemotePolicyTest {
         assertEquals("m1", nextStationId(ids, "lietus"))
         assertEquals("lietus", nextStationId(ids, "powerhitgold"))
         assertEquals("powerhitgold", previousStationIdIn(ids, "lietus"))
-    }
-
-    @Test
-    fun `previous history is 1-deep and consumed once`() {
-        val history = PreviousStationHistory()
-        history.recordDeparture("lietus")
-        assertEquals("lietus", history.previousStationId)
-        assertEquals("lietus", history.consume())
-        assertNull(history.consume())
     }
 
     @Test

@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ColorFilter
@@ -56,10 +55,6 @@ fun NowPlayingScreen(
         animationSpec = tween(durationMillis = 450),
         label = "backdrop-tint"
     )
-    // Dial stays put when recovery must be obvious.
-    val dialVisible = uiState.dialVisible ||
-        uiState.status == PlayerStatus.NO_CONNECTION ||
-        uiState.status == PlayerStatus.PAUSED
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Isolated backdrop RenderNode using a cached 128×128 tinted radial mask (no per-pixel shader).
@@ -115,7 +110,7 @@ fun NowPlayingScreen(
                 onSelect = onSelect,
                 focusState = shelfFocus,
                 screenOffFocusRequester = screenOffFocusRequester,
-                visible = dialVisible,
+                visible = true,
                 focusToTune = focusToTune,
                 screenOff = screenOff,
                 wakeGeneration = wakeGeneration,
@@ -126,11 +121,5 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        ChannelBanner(
-            text = if (dialVisible) null else uiState.channelBanner,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 27.dp)
-        )
     }
 }
